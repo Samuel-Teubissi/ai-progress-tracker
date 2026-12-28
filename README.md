@@ -48,3 +48,7 @@ vérifier et désinstaller l'app.
 - `app/` : sources (Tauri 2 : Rust + interface web). Compilation : `cd app; npm ci; npm run build`.
 - `release.ps1 -Version X.Y.Z -Note "..." -Publish` : compile, crée le zip (~2 Mo) et son empreinte
   SHA-256, tague et publie la Release GitHub. Les installations existantes la récupèrent seules.
+
+## Licence
+
+[MIT](LICENSE)

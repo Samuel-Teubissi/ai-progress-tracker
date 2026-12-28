@@ -47,7 +47,7 @@ $stage = Join-Path $dist $name
 Remove-Item $stage -Recurse -Force -ErrorAction SilentlyContinue
 New-Item -ItemType Directory -Force (Join-Path $stage 'bin') | Out-Null
 Copy-Item $built (Join-Path $stage 'bin\ProgressTracker.exe')
-foreach ($f in 'Track-Run.ps1', 'Ensure-Dashboard.ps1', 'Start-Dashboard.ps1', 'dashboard.html', 'install.ps1') {
+foreach ($f in 'Track-Run.ps1', 'Ensure-Dashboard.ps1', 'Start-Dashboard.ps1', 'dashboard.html', 'install.ps1', 'LICENSE') {
     Copy-Item (Join-Path $root $f) $stage
 }
 [IO.File]::WriteAllText((Join-Path $stage 'VERSION'), $Version)
