@@ -1,0 +1,163 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>AI Progress Tracker</title>
+<link rel="stylesheet" href="pt.css">
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<div class="pt pt-win" id="root" data-theme="dark" role="dialog" aria-label="AI Progress Tracker">
+
+  <!-- Liste des tâches -->
+  <section class="view on" id="v-list" aria-label="Liste des tâches">
+    <header class="pt-hd">
+      <h1 class="pt-ttl">AI Progress Tracker</h1>
+      <div class="pt-hd-r">
+        <span id="activeBadge"></span>
+        <button type="button" class="pt-ib" data-act="go" data-view="history" aria-label="Historique" title="Historique" data-icon="history"></button>
+        <button type="button" class="pt-ib" data-act="go" data-view="settings" aria-label="Paramètres" title="Paramètres" data-icon="sliders"></button>
+      </div>
+    </header>
+    <div class="pt-tabs" role="tablist" id="tabs"></div>
+    <div class="pt-tools" id="tools">
+      <label class="pt-field"><span data-icon="search"></span><input type="search" id="lq" placeholder="Rechercher" aria-label="Rechercher dans les tâches"></label>
+      <button type="button" class="pt-ib" data-act="pop" data-pop="sort" id="lSort" aria-haspopup="listbox" aria-label="Trier la liste" title="Trier" data-icon="sort"></button>
+      <button type="button" class="pt-ib" data-act="toggle-all" id="lTog" aria-label="Tout réduire" title="Tout réduire"></button>
+    </div>
+    <div class="pt-list" id="list"></div>
+    <footer class="pt-ft">
+      <button type="button" class="pt-btn gho sm" data-act="dismiss" id="btnDismiss"><span data-icon="trash14"></span>Effacer les terminées</button>
+      <span class="cm-cap" id="retCap" style="padding-right:8px"></span>
+    </footer>
+  </section>
+
+  <!-- Détail -->
+  <section class="view" id="v-detail" aria-label="Détail de la tâche">
+    <header class="pt-hd">
+      <button type="button" class="pt-ib" data-act="back" aria-label="Retour" title="Retour" data-icon="back"></button>
+      <h1 class="pt-ttl">Détails</h1>
+      <div class="pt-hd-r"><span id="dBadge"></span></div>
+    </header>
+    <div class="pt-body" id="dBody"></div>
+    <footer class="pt-ft end">
+      <button type="button" class="pt-btn sec" data-act="stop" id="dStop"><span data-icon="stop14"></span>Arrêter</button>
+      <button type="button" class="pt-btn pri" data-act="rerun" id="dRerun"><span data-icon="rerun14"></span>Relancer</button>
+    </footer>
+  </section>
+
+  <!-- Historique -->
+  <section class="view" id="v-history" aria-label="Historique">
+    <header class="pt-hd">
+      <button type="button" class="pt-ib" data-act="back" aria-label="Retour" title="Retour" data-icon="back"></button>
+      <h1 class="pt-ttl">Historique</h1>
+    </header>
+    <div class="pt-tools" id="hTools" style="border-bottom:0;padding-bottom:8px">
+      <label class="pt-field"><span data-icon="search"></span><input type="search" id="hq" placeholder="Rechercher une tâche ou une commande" aria-label="Rechercher une tâche ou une commande"></label>
+      <button type="button" class="pt-ib" data-act="pop" data-pop="sort" id="hSort" aria-haspopup="listbox" aria-label="Trier l’historique" title="Trier" data-icon="sort"></button>
+      <button type="button" class="pt-ib" data-act="toggle-days" id="hTog" aria-label="Tout réduire" title="Tout réduire"></button>
+    </div>
+    <div class="pt-filters">
+      <button type="button" class="pt-sel" data-act="pop" data-pop="project" aria-haspopup="listbox" id="hProj"></button>
+      <button type="button" class="pt-sel" data-act="pop" data-pop="status" aria-haspopup="listbox" id="hStat"></button>
+    </div>
+    <div class="pt-note"><span data-icon="info"></span><span id="hNote"></span></div>
+    <div class="pt-list" id="hList"></div>
+    <footer class="pt-ft cm-cap sfoot"><span id="hVer"></span><a href="https://altplus.dev" data-act="open-url" data-url="https://altplus.dev" tabindex="0">by Altplus</a></footer>
+  </section>
+
+  <!-- Paramètres -->
+  <section class="view" id="v-settings" aria-label="Paramètres">
+    <header class="pt-hd">
+      <button type="button" class="pt-ib" data-act="back" aria-label="Retour" title="Retour" data-icon="back"></button>
+      <h1 class="pt-ttl">Paramètres</h1>
+    </header>
+    <div class="pt-list" style="display:flex;flex-direction:column">
+      <div class="pt-grp"><div class="gt">Général</div>
+        <div class="pt-row"><div class="l"><div class="lt">Lancer avec Windows</div><div class="ld">Démarre AI Progress Tracker à l’ouverture de session.</div></div>
+          <button type="button" class="pt-sw" role="switch" aria-checked="true" aria-label="Lancer avec Windows" data-act="toggle-autostart" id="sAuto"></button></div>
+        <div class="pt-row"><div class="l"><div class="lt">Raccourci d’ouverture</div><div class="ld">Ouvre ou ferme AI Progress Tracker depuis n’importe où. Retour arrière pour désactiver.</div></div>
+          <button type="button" class="pt-sel pt-key" data-act="rec-key" id="sKey" aria-label="Raccourci d’ouverture"></button></div>
+        <div class="pt-row col"><div class="l"><div class="lt">Langue</div><div class="ld">Langue de l’interface.</div></div>
+          <div class="pt-seg" role="group" aria-label="Langue" id="sLang">
+            <button type="button" data-act="set" data-key="language" data-val="system">Système</button>
+            <button type="button" data-act="set" data-key="language" data-val="fr">Français</button>
+            <button type="button" data-act="set" data-key="language" data-val="en">English</button>
+          </div></div>
+        <div class="pt-row col"><div class="l"><div class="lt">Thème</div><div class="ld">Suit le thème de Windows par défaut.</div></div>
+          <div class="pt-seg" role="group" aria-label="Thème" id="sTheme">
+            <button type="button" data-act="set" data-key="theme" data-val="system">Système</button>
+            <button type="button" data-act="set" data-key="theme" data-val="light">Clair</button>
+            <button type="button" data-act="set" data-key="theme" data-val="dark">Sombre</button>
+          </div></div>
+      </div>
+      <div class="pt-grp"><div class="gt">Affichage</div>
+        <div class="pt-row"><div class="l"><div class="lt">Recherche et tri</div><div class="ld">Barre sous les onglets : recherche, tri, tout développer / réduire.</div></div>
+          <button type="button" class="pt-sw" role="switch" aria-checked="true" aria-label="Afficher la barre de recherche et de tri" data-act="toggle-toolbar" id="sToolbar"></button></div>
+        <div class="pt-row col"><div class="l"><div class="lt">Style d’affichage des tâches</div><div class="ld"><div>Normal : cartes complètes.</div><div>Compact : une ligne par tâche, rangée par dossier.</div><div>Simplifié : une ligne par tâche, sans dossiers.</div></div></div>
+          <div class="pt-seg" role="group" aria-label="Style d’affichage" id="sView">
+            <button type="button" data-act="set" data-key="viewMode" data-val="normal">Normal</button>
+            <button type="button" data-act="set" data-key="viewMode" data-val="compact">Compact</button>
+            <button type="button" data-act="set" data-key="viewMode" data-val="simple">Simplifié</button>
+          </div></div>
+      </div>
+      <div class="pt-grp"><div class="gt">Notifications</div>
+        <div class="pt-row"><div class="l"><div class="lt">Notifications Windows</div><div class="ld">Choisissez les événements qui s’affichent.</div></div>
+          <button type="button" class="pt-btn sec sm" data-act="test-notif" id="sTestNotif"><span data-icon="bell"></span>Tester</button></div>
+        <div class="pt-row col" style="border-top:0;padding-top:0">
+          <div class="pt-seg" role="group" aria-label="Notifications" id="sNotif">
+            <button type="button" data-act="set" data-key="notifications" data-val="all">Toutes</button>
+            <button type="button" data-act="set" data-key="notifications" data-val="failures">Échecs seulement</button>
+            <button type="button" data-act="set" data-key="notifications" data-val="none">Aucune</button>
+          </div></div>
+      </div>
+      <div class="pt-grp" id="gHist"><div class="gt">Historique</div>
+        <div class="pt-row"><div class="l"><div class="lt">Durée de conservation</div><div class="ld">Les tâches plus anciennes sont supprimées.</div></div>
+          <button type="button" class="pt-sel" aria-haspopup="listbox" data-act="pop" data-pop="retention" id="sRet"></button></div>
+        <div class="pt-row"><div class="l"><div class="lt">Vider l’historique</div><div class="ld" id="sClearTxt"></div></div>
+          <button type="button" class="pt-btn dan sm" data-act="clear-history" id="sClear"><span data-icon="trash14"></span>Vider</button></div>
+      </div>
+    </div>
+    <footer class="pt-ft cm-cap sfoot" id="sFoot"><span id="sVer"></span><a href="https://altplus.dev" data-act="open-url" data-url="https://altplus.dev" tabindex="0">by Altplus</a></footer>
+  </section>
+
+  <!-- Premier lancement -->
+  <section class="view" id="v-welcome" aria-label="Bienvenue">
+    <header class="pt-hd">
+      <h1 class="pt-ttl">Bienvenue</h1>
+      <div class="pt-hd-r"><button type="button" class="pt-ib" data-act="go" data-view="settings" aria-label="Paramètres" title="Paramètres" data-icon="sliders"></button></div>
+    </header>
+    <div class="pt-empty">
+      <div class="pt-eg"><span data-icon="clock20"></span></div>
+      <h2 class="t1">Suivez vos commandes longues</h2>
+      <p class="t2">Builds, installations, conversions : chaque tâche lancée depuis Claude Code ou PowerShell s’affiche ici avec sa progression.</p>
+      <div class="pt-welcome-sw">
+        <div style="flex:1"><div style="font-weight:500">Lancer avec Windows</div><div class="ld">Recommandé pour ne rien manquer.</div></div>
+        <button type="button" class="pt-sw" role="switch" aria-checked="true" aria-label="Lancer avec Windows" data-act="toggle-autostart" id="wAuto"></button>
+      </div>
+      <div class="acts"><button type="button" class="pt-btn pri" data-act="welcome-ok">Compris</button></div>
+    </div>
+  </section>
+
+  <!-- Dialogue de confirmation -->
+  <div class="pt-scrim" id="scrim" hidden>
+    <div class="pt-dlg" role="alertdialog" aria-modal="true" aria-labelledby="dlgT" aria-describedby="dlgP">
+      <h2 id="dlgT"></h2>
+      <p id="dlgP"></p>
+      <div class="foot">
+        <button type="button" class="pt-btn sec" data-act="dlg-cancel">Annuler</button>
+        <button type="button" class="pt-btn dan" data-act="dlg-ok" id="dlgOk"></button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Liste déroulante -->
+  <div class="pt-lb pt-pop" role="listbox" id="pop" hidden></div>
+
+  <div class="pt-toast-in" role="status" aria-live="polite" id="toast" hidden></div>
+</div>
+<script src="i18n.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

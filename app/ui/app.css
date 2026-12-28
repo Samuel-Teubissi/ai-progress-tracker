@@ -1,0 +1,242 @@
+/* Surcharges des écrans validés « - final » (Liste, Détail) : elles priment sur les jetons. */
+html,body{margin:0;height:100%;overflow:hidden}
+body{background:#1e2025}
+body.light{background:#f6f8fc}
+.pt.pt-win{width:100vw;height:100vh;border:0;border-radius:0;box-shadow:none}
+
+/* — Composants sombre : rayons de 4 px, badge, interrupteur — */
+.pt .pt-field,.pt .pt-sel,.pt .pt-lb,.pt .pt-seg,.pt .pt-opt,.pt .pt-btn,.pt .pt-ib,.pt .pt-badge,.pt .pt-sw,.pt .pt-seg button{border-radius:8px}
+.pt .pt-sw::before{border-radius:8px}
+.pt .pt-sw::after{border-radius:6px;left:1px;top:1px;width:16px;height:16px}
+.pt .pt-sw[aria-checked=true]::after{transform:translateX(16px)}
+.pt .pt-badge{height:auto;min-height:28px;padding:6px 12px;box-sizing:border-box}
+.pt .pt-task .pt-acts .pt-ib,.pt .pt-task .pt-more{border-radius:8px}
+.pt .pt-tab .n{border-radius:4px}
+
+/* — Liste final — */
+.pt .pt-hd .pt-badge{border-radius:8px}
+.pt .pt-task{display:grid;grid-template-columns:16px minmax(0,1fr) auto;padding:24px 16px;border-top:1px solid var(--sep)}
+.pt .pt-task>div:nth-of-type(1){display:flex;flex-direction:column;gap:8px;min-width:0}
+.pt .pt-task .pt-tail{margin-top:0}
+.pt[data-theme=dark]{--sep:#0a0a0b}
+.pt[data-theme=light]{--sep:var(--border)}
+.pt .pt-sec+.pt-task{border-top:0}
+.pt .pt-task:last-child{border-bottom:1px solid var(--sep)}
+.pt section + section .pt-sec{margin-top:0}
+.pt .pt-ft{height:auto;min-height:56px;box-sizing:border-box;padding-top:12px;padding-bottom:12px;flex:none}
+.pt .pt-ft .pt-btn.gho.sm{height:auto;padding:11px 8px}
+/* en-tête de « Liste des tâches - final », identique sur toutes les pages : 64 px, contenu à 12 px du bas */
+.pt .pt-hd{height:64px;padding:20px 16px 12px;box-sizing:border-box;align-items:center;gap:12px}
+/* onglets : grille de quatre colonnes pleine largeur, filet bas */
+.pt .pt-tabs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:0;padding:0;height:auto;flex:none;overflow:visible;justify-content:center;border-bottom:1px solid var(--border-strong)}
+.pt .pt-tabs .pt-tab{height:100%;min-height:40px;border-radius:0;gap:4px;justify-content:center;padding:16px 8px}
+/* en-têtes de projet : fond plus marqué, 42 px (24 px + 20 px de marge interne en border-box) */
+.pt .pt-sec{height:auto;min-height:44px;padding:10px 16px;box-sizing:border-box;background:color-mix(in srgb,var(--surface-3) 55%,var(--surface-2));border-top:1px solid var(--border);border-bottom:1px solid var(--border)}
+.pt .pt-list>section:first-child>.pt-sec{border-top:0}
+.pt .pt-sec+.pt-task{border-top:0}
+
+/* — Détail final — */
+.pt .pt-body .pt-badge{border-radius:8px}
+.pt .pt-body .kv > div{border:1px solid var(--border);border-radius:var(--r-md);padding:8px 10px;background:var(--surface-2);min-width:0}
+.pt .pt-body .kv{gap:8px}
+.pt .pt-body > div{border:1px solid var(--border);border-radius:var(--r-lg);padding:10px;background:var(--surface)}
+.pt .pt-body{gap:8px}
+.pt .pt-term{overflow:auto;min-height:0;flex:1}
+.pt .pt-body > div.out{display:flex;flex-direction:column;gap:8px;flex:1;min-height:0;border:0;padding:0;background:none}
+.pt .pt-body .pt-field{flex:1;min-width:0}
+.pt .pt-body h2{font-size:15px;line-height:20px;font-weight:600;flex:1;overflow-wrap:anywhere}
+.pt .pt-body .v.mono{font:12px/18px var(--mono);display:flex;gap:6px;align-items:center;min-width:0}
+.pt .pt-body .v.mono span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pt .pt-body{overflow-y:auto}
+.pt .pt-cmd{position:relative;align-items:flex-start;padding:10px 8px 10px 12px}
+.pt .pt-cmd code{max-height:112px;overflow:auto;white-space:pre-wrap;transition:max-height var(--dur-base) var(--ease)}
+.pt .pt-cmd.open code{max-height:280px}
+.pt .pt-cmd .cmd-btns{display:flex;flex-direction:row;gap:2px;flex:none}
+.pt .pt-term{min-height:150px}
+/* retour visuel de la copie */
+.pt .pt-ib.cp{position:relative;overflow:visible}
+.pt .pt-ib.cp.done{color:var(--ok);background:var(--ok-bg);animation:pt-pop .45s var(--ease)}
+.pt .pt-ib.cp.done svg{animation:pt-tick .35s var(--ease)}
+.pt .pt-ib.cp .tip{position:absolute;right:calc(100% + 6px);top:50%;transform:translateY(-50%);padding:2px 8px;border-radius:4px;background:color-mix(in srgb,var(--ok) 20%,var(--term-bg));color:var(--ok);font:500 11px/16px var(--font);white-space:nowrap;pointer-events:none;animation:pt-tip 1.6s var(--ease) forwards}
+.pt .pt-ib.exp svg{transition:transform var(--dur-base) var(--ease)}
+.pt .pt-cmd.open .pt-ib.exp svg{transform:rotate(180deg)}
+@keyframes pt-pop{0%{transform:scale(1)}40%{transform:scale(1.22);box-shadow:0 0 0 4px var(--ok-bg)}100%{transform:scale(1);box-shadow:0 0 0 0 transparent}}
+@keyframes pt-tick{from{transform:scale(.3) rotate(-25deg);opacity:0}to{transform:none;opacity:1}}
+@keyframes pt-tip{0%{opacity:0;transform:translate(6px,-50%)}15%{opacity:1;transform:translate(0,-50%)}80%{opacity:1}100%{opacity:0}}
+@media (prefers-reduced-motion:reduce){.pt .pt-ib.cp.done,.pt .pt-ib.cp.done svg,.pt .pt-ib.cp .tip{animation:none}}
+.pt .pt-ft.end{justify-content:flex-end;gap:8px}
+
+/* — application — */
+.pt .pt-list{overflow-y:auto;overflow-x:hidden}
+.pt ::-webkit-scrollbar{width:10px;height:10px}
+.pt ::-webkit-scrollbar-thumb{background:var(--surface-3);border-radius:10px;border:3px solid transparent;background-clip:content-box}
+.pt ::-webkit-scrollbar-track{background:transparent}
+.pt ::-webkit-scrollbar-corner{background:transparent}
+.pt .pt-name{cursor:pointer}
+.pt .pt-name:hover{text-decoration:underline;text-underline-offset:2px}
+.pt .pt-more[aria-expanded=true] svg{transform:rotate(180deg)}
+.pt .pt-sec[aria-expanded=false] svg{transform:rotate(-90deg)}
+.pt .pt-sec span:nth-child(2){min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pt .pt-tab.is-active .n{color:var(--text-2)}
+.view{display:none;flex:1;min-height:0;flex-direction:column}
+.view.on{display:flex}
+.pt .pt-scrim{z-index:20}
+.pt .pt-scrim[hidden]{display:none}
+.pt .pt-empty{min-height:0}
+.pt .pt-pop{position:absolute;z-index:30}
+.pt .pt-opt{cursor:pointer}
+.pt .pt-seg button{white-space:nowrap}
+.pt-toast-in{position:absolute;left:12px;right:12px;bottom:68px;z-index:40;padding:10px 12px;border-radius:var(--r-md);background:var(--surface);border:1px solid var(--border-strong);box-shadow:var(--shadow-pop);font-size:12px;line-height:16px;color:var(--text);transition:opacity var(--dur-base) var(--ease),transform var(--dur-base) var(--ease)}
+.pt-toast-in[hidden]{display:block;opacity:0;transform:translateY(6px);pointer-events:none}
+.pt .pt-term .tl{min-width:max-content}
+.pt .pt-trunc{padding:0 12px 6px;color:var(--term-dim);font-size:11px}
+.pt .pt-welcome-sw{display:flex;align-items:center;gap:12px;margin-top:14px;padding:10px 12px;border:1px solid var(--border);border-radius:var(--r-lg);text-align:left;width:100%}
+.pt .pt-welcome-sw .ld{font-size:12px;line-height:16px;color:var(--text-3)}
+
+/* champ de raccourci */
+.pt .pt-key{min-width:120px;justify-content:center;gap:4px;cursor:pointer}
+.pt .pt-key kbd{font:500 11px/16px var(--mono);padding:0 6px;border:1px solid var(--border-strong);border-bottom-width:2px;border-radius:4px;background:var(--surface-2);color:var(--text)}
+.pt .pt-key.rec{border-color:var(--focus);color:var(--text-2);box-shadow:0 0 0 2px color-mix(in srgb,var(--focus) 35%,transparent)}
+
+/* — Carte de tâche « six états » : même carte partout (liste, historique) — */
+.pt .pt-task .pt-acts{position:static;display:flex;flex-direction:row;gap:4px;padding:2px 2px 2px 4px;margin:-4px 0 0 8px;background:var(--bg);border:1px solid var(--border-strong);border-radius:var(--r-md);align-self:start}
+.pt .pt-task .pt-acts .pt-more{position:static;width:24px;height:24px;margin:0;order:3;color:var(--text-2)}
+.pt .pt-task:hover .pt-r,.pt .pt-task:focus-within .pt-r{visibility:visible}
+.pt .pt-proj{font-size:12px;line-height:16px;font-weight:500;color:var(--text-2);min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pt .pt-out{display:block}
+.pt .pt-task .pt-l1{align-items:center}
+
+/* — Bords de l'application : teinte dérivée de la couleur primaire (#2563eb) — */
+.pt[data-theme=dark]{--hd-bg:color-mix(in srgb,#2563eb 2.5%,#16171b);--hd-line:color-mix(in srgb,#2563eb 9%,#16171b)}
+.pt[data-theme=light]{--hd-bg:color-mix(in srgb,#2563eb 9%,#ffffff);--hd-line:color-mix(in srgb,#2563eb 28%,#ffffff)}
+.pt .pt-hd,.pt .pt-ft,.pt #sFoot{background:var(--hd-bg)}
+.pt .sfoot{background:var(--hd-bg)}
+.pt .pt-hd{border-bottom-color:var(--hd-line)}
+.pt .pt-ft,.pt #sFoot{border-top-color:var(--hd-line)!important}
+.pt .pt-hd .pt-ib:hover,.pt .pt-ft .pt-btn.gho:hover{background:color-mix(in srgb,#2563eb 22%,transparent)}
+.pt .pt-hd .pt-ttl{flex:1}
+
+/* — Paramètres : sections et lignes avec le double d'espacement vertical — */
+.pt .pt-grp{padding:20px 16px 0}
+.pt .pt-grp>.gt{padding-bottom:12px}
+.pt .pt-row{padding:16px 0}
+.pt #sFoot{padding:20px 16px;font-size:11px}
+
+/* — Champs texte : aucun contour au focus — */
+.pt .pt-field:focus-within{outline:0;box-shadow:none;border-color:var(--border-strong)}
+.pt input:focus,.pt input:focus-visible{outline:0;box-shadow:none}
+
+/* — Fond de page bleuté — */
+.pt[data-theme=dark]{--bg:#1e2025;--surface:#25282e;--surface-2:#2c3036;--surface-3:#3a3f47;--border:#31353d;--border-strong:#434852;--sep:#16181c;--text-2:#b5bac4;--text-3:#8e949f}
+.pt[data-theme=light]{--bg:#f6f8fc;--surface:#eff3fa;--surface-2:#e8edf7;--surface-3:#d9e0ef;--border:#dfe5f1;--border-strong:#c6cfe2}
+
+/* — Onglets sous l'en-tête : teinte voisine de celle de l'en-tête — */
+.pt .pt-tabs{background:color-mix(in srgb,var(--hd-bg) 55%,var(--bg));border-bottom-color:var(--hd-line)}
+.pt .pt-tabs .pt-tab:hover{background:color-mix(in srgb,#2563eb 12%,transparent)}
+.pt .pt-tabs .pt-tab.is-active{background:color-mix(in srgb,#2563eb 20%,transparent)}
+
+/* — En-tête : options à droite dans un seul bloc — */
+.pt .pt-hd-r{margin-left:auto;display:flex;align-items:center;gap:2px;flex:none}
+.pt .pt-hd-r .pt-ib{margin-left:0}
+
+/* — Dernières lignes, note, jours de l'historique — */
+.pt .pt-task .pt-tail{padding:12px 8px}
+.pt .pt-note{padding:12px 16px}
+.pt .pt-dh{width:100%;height:auto;min-height:44px;padding:10px 16px;gap:8px;border:0;border-top:1px solid var(--border);text-align:left;cursor:pointer;color:var(--text-2);background:var(--bg);font:600 12px/16px var(--font)}
+.pt .pt-dh:hover{background:var(--surface-2);color:var(--text)}
+.pt .pt-dh .cnt{margin-left:auto;font-size:11px;font-weight:500;color:var(--text-3)}
+.pt .pt-dh svg{transition:transform var(--dur-base) var(--ease)}
+.pt .pt-dh[aria-expanded=false] svg{transform:rotate(-90deg)}
+
+/* — Commande : bouton d'agrandissement en bas à droite, seulement si ça déborde — */
+.pt .pt-cmd .exp{position:absolute;right:8px;bottom:8px}
+.pt .pt-cmd .exp[hidden]{display:none}
+.pt .pt-cmd.has-exp code{padding-bottom:2px}
+
+/* — Focus clavier des champs texte — */
+.pt.kbd .pt-field:focus-within{outline:2px solid var(--focus);outline-offset:1px}
+
+/* — Pied des paramètres — */
+.pt .sfoot{border-top:1px solid var(--hd-line);display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 16px;flex:none}
+.pt .sfoot a{color:var(--text-2);text-decoration:none;cursor:pointer}
+.pt .sfoot a:hover{color:var(--text);text-decoration:underline;text-underline-offset:2px}
+
+/* — Badges de statut cliquables — */
+.pt button.pt-badge{border:0;cursor:pointer;font:500 12px/16px var(--font);transition:filter var(--dur-fast) var(--ease)}
+.pt button.pt-badge:hover{filter:brightness(1.25)}
+
+/* ligne d'état : statut · barre · temps */
+.pt .pt-l3{margin-top:8px;height:16px;gap:8px}
+.pt .pt-l3 .pt-st{flex:none;font-size:12px;font-weight:500;color:var(--c)}
+.pt .pt-l3 .pt-dotsep{flex:none;color:var(--text-3)}
+.pt .pt-l3 .pt-bar{flex:1;min-width:24px}
+.pt .pt-task .pt-acts>.pt-ib,.pt .pt-task .pt-acts>.pt-more{border-radius:5px} /* concentrique : 8 − (1 bordure + 2 padding) */
+/* actions : visibles uniquement au survol (ou focus clavier / lignes dépliées) */
+.pt .pt-task .pt-acts{opacity:0;pointer-events:none}
+.pt .pt-task:hover .pt-acts,.pt .pt-task:focus-within .pt-acts,.pt .pt-task:has(.pt-more[aria-expanded="true"]) .pt-acts{opacity:1;pointer-events:auto}
+/* actions en surimpression : le contenu occupe toute la largeur, le menu passe au-dessus au survol */
+.pt .pt-task{grid-template-columns:16px minmax(0,1fr)}
+.pt .pt-task .pt-acts{position:absolute;top:20px;right:16px;margin:0;z-index:2;box-shadow:0 2px 8px rgba(0,0,0,.28)}
+
+/* barre recherche / tri */
+.pt .pt-tools{flex:none;display:flex;align-items:center;gap:4px;padding:10px 16px;border-bottom:1px solid var(--border);background:var(--bg)}
+.pt .pt-tools[hidden]{display:none}
+.pt .pt-tools .pt-field{flex:1;min-width:0}
+.pt .pt-tools .pt-ib{flex:none}
+.pt .pt-tools .pt-ib[hidden]{display:none}
+/* styles compact / simplifié */
+.pt .pt-task.pt-cp{grid-template-columns:16px minmax(0,1fr) auto auto;column-gap:10px;align-items:center;padding:10px 16px}
+.pt .pt-cp .pt-name{-webkit-line-clamp:1}
+.pt .pt-cp .pt-badge{min-height:22px;padding:2px 10px;font-size:11px}
+.pt .pt-cp .pt-more{width:24px;height:24px;color:var(--text-2)}
+.pt .pt-cp .pt-cx{grid-column:2 / -1;display:flex;flex-direction:column;gap:8px;min-width:0;padding-top:10px}
+.pt .pt-cp .pt-cx .pt-l3{margin-top:0}
+.pt .pt-cp .pt-cx .pt-tail{margin-top:0}
+.pt .pt-cp .pt-cxa{display:flex;gap:4px}
+.pt .pt-cp .pt-cxa .pt-ib{border:1px solid var(--border-strong);border-radius:8px}
+.pt .pt-row .ld{margin-top:6px}
+.pt .pt-row .ld>div+div{margin-top:2px}
+/* respiration en fin de liste */
+.pt #list{padding-bottom:32px}
+.pt #hList{padding-bottom:32px}
+.pt #v-settings .pt-grp:last-child{padding-bottom:32px}
+/* section mise en avant (clignotement) */
+@keyframes pt-flash{0%,100%{background:transparent}25%,75%{background:color-mix(in srgb,#2563eb 22%,transparent)}}
+.pt .pt-grp.flash{animation:pt-flash 2.4s ease-in-out;border-radius:8px}
+@media (prefers-reduced-motion:reduce){.pt .pt-grp.flash{animation:none;background:color-mix(in srgb,#2563eb 22%,transparent)}}
+/* estimation de durée */
+.pt .pt-est{display:flex;gap:6px;align-items:flex-start;font-size:11px;line-height:16px;color:var(--text-3)}
+.pt .pt-est svg{flex:none;margin-top:2px}
+.pt .pt-est b{font-weight:500;color:var(--text-2)}
+.pt .pt-task .pt-est{margin-top:8px}
+.pt #dBadge2 .pt-est{margin-top:10px}
+.pt #dBody .pt-est{margin-top:10px}
+
+/* — Harmonisation : toutes les teintes bleues dérivent de la couleur primaire #2563eb — */
+.pt{--pri:#2563eb;--pri-t1:color-mix(in srgb,var(--pri) 12%,transparent);--pri-t2:color-mix(in srgb,var(--pri) 20%,transparent)}
+.pt{--run-bg:var(--pri-t2)}
+.pt[data-theme=light]{--run-bg:color-mix(in srgb,var(--pri) 14%,transparent)}
+.pt .pt-tabs{background:var(--hd-bg);border-bottom-color:var(--hd-line)}
+.pt .pt-tabs .pt-tab:hover{background:var(--pri-t1)}
+.pt .pt-tabs .pt-tab.is-active{background:var(--pri-t2)}
+.pt .pt-tools{border-bottom-color:var(--hd-line)}
+.pt .pt-sec{background:color-mix(in srgb,var(--pri) 8%,var(--bg));border-top-color:var(--hd-line);border-bottom-color:var(--hd-line)}
+.pt .pt-dh:hover{background:var(--pri-t1)}
+.pt .pt-hd .pt-ib:hover,.pt .pt-tools .pt-ib:hover{background:var(--pri-t1)}
+/* sombre : teinte primaire atténuée, plus proche du gris que du bleu */
+.pt[data-theme=dark]{--pri-t1:color-mix(in srgb,var(--pri) 8%,transparent);--pri-t2:color-mix(in srgb,var(--pri) 14%,transparent);--run-bg:var(--pri-t2)}
+.pt[data-theme=dark] .pt-sec{background:color-mix(in srgb,var(--pri) 3%,var(--surface-2))}
+/* sombre : survols et badges de statut plus proches du gris */
+.pt[data-theme=dark] .pt-hd .pt-ib:hover,.pt[data-theme=dark] .pt-ft .pt-btn.gho:hover,.pt[data-theme=dark] .pt-tools .pt-ib:hover{background:color-mix(in srgb,var(--text) 9%,transparent)}
+.pt[data-theme=dark] .pt-tabs .pt-tab:hover,.pt[data-theme=dark] .pt-dh:hover{background:color-mix(in srgb,var(--text) 6%,transparent)}
+.pt[data-theme=dark]{--run-bg:color-mix(in srgb,var(--run) 9%,transparent);--ok-bg:color-mix(in srgb,var(--ok) 8%,transparent);--err-bg:color-mix(in srgb,var(--err) 9%,transparent);--warn-bg:color-mix(in srgb,var(--warn) 8%,transparent);--idle-bg:color-mix(in srgb,var(--idle) 9%,transparent)}
+.pt[data-theme=dark] .pt-badge.run{color:color-mix(in srgb,var(--run) 66%,var(--text-2))}
+.pt[data-theme=dark] .pt-badge.ok{color:color-mix(in srgb,var(--ok) 66%,var(--text-2))}
+.pt[data-theme=dark] .pt-badge.err{color:color-mix(in srgb,var(--err) 66%,var(--text-2))}
+.pt[data-theme=dark] .pt-badge.int{color:color-mix(in srgb,var(--warn) 66%,var(--text-2))}
+.pt[data-theme=dark] .pt-badge.stop{color:var(--text-2)}
+.pt[data-theme=dark] button.pt-badge:hover{filter:brightness(1.15)}
+
+/* 1.6.4 : onglet actif = couleur de fond de l app ; toast plus aere */
+.pt .pt-tabs .pt-tab.is-active{background:var(--bg)}
+.pt-toast-in{padding:16px 12px}

@@ -1,0 +1,15 @@
+# Artefacts de compilation (plusieurs Go)
+app/src-tauri/target/
+app/src-tauri/gen/
+app/node_modules/
+dist/
+
+# Exécutable local et données de l'utilisateur
+bin/
+state/
+settings.json
+install.json
+.last-check
+
+# Ancienne version du tableau de bord
+/progress-tracker/

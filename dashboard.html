@@ -1,0 +1,266 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AI Progress Tracker</title>
+<style>
+  /* Tokens inspirés de shadcn/ui (thème zinc) */
+  :root {
+    --background:#ffffff; --foreground:#09090b;
+    --card:#ffffff; --muted:#f4f4f5; --muted-foreground:#71717a;
+    --border:#e4e4e7; --primary:#18181b; --primary-foreground:#fafafa;
+    --accent:#f4f4f5; --ring:#a1a1aa; --radius:.625rem;
+    --info:#2563eb; --success:#16a34a; --danger:#dc2626; --warning:#d97706;
+    --shadow:0 1px 2px rgb(0 0 0 / .05);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --background:#09090b; --foreground:#fafafa;
+      --card:#09090b; --muted:#27272a; --muted-foreground:#a1a1aa;
+      --border:#27272a; --primary:#fafafa; --primary-foreground:#18181b;
+      --accent:#18181b; --ring:#52525b;
+      --info:#60a5fa; --success:#4ade80; --danger:#f87171; --warning:#fbbf24;
+      --shadow:none;
+    }
+  }
+  * { box-sizing:border-box; border-color:var(--border); }
+  body { margin:0; background:var(--background); color:var(--foreground);
+         font:14px/1.5 Inter, ui-sans-serif, system-ui, "Segoe UI", sans-serif;
+         -webkit-font-smoothing:antialiased; }
+  .wrap { max-width:960px; margin:0 auto; padding:32px 24px 64px; }
+
+  header { display:flex; align-items:flex-start; justify-content:space-between; gap:16px; flex-wrap:wrap; }
+  h1 { margin:0; font-size:24px; font-weight:600; letter-spacing:-.02em; }
+  .sub { margin:4px 0 0; color:var(--muted-foreground); }
+  .live { display:inline-flex; align-items:center; gap:8px; font-size:12px; color:var(--muted-foreground);
+          border:1px solid var(--border); border-radius:999px; padding:4px 12px; }
+  .dot { width:8px; height:8px; border-radius:50%; background:var(--success); }
+  .live.off .dot { background:var(--danger); }
+
+  .stats { display:grid; grid-template-columns:repeat(4,1fr); gap:12px; margin:28px 0 24px; }
+  @media (max-width:640px){ .stats { grid-template-columns:repeat(2,1fr); } }
+  .card { background:var(--card); border:1px solid var(--border); border-radius:var(--radius); box-shadow:var(--shadow); }
+  .stat { padding:16px 18px; }
+  .stat .k { font-size:12.5px; color:var(--muted-foreground); }
+  .stat .v { font-size:26px; font-weight:600; letter-spacing:-.02em; font-variant-numeric:tabular-nums; margin-top:2px; }
+
+  .toolbar { display:flex; justify-content:space-between; align-items:center; gap:12px; margin-bottom:12px; flex-wrap:wrap; }
+  .tabs { display:inline-flex; background:var(--muted); border-radius:calc(var(--radius) - 2px); padding:3px; gap:2px; }
+  .tab { border:0; background:transparent; color:var(--muted-foreground); font:inherit; font-size:13px; font-weight:500;
+         padding:5px 12px; border-radius:calc(var(--radius) - 4px); cursor:pointer; }
+  .tab[aria-selected="true"] { background:var(--background); color:var(--foreground); box-shadow:0 1px 2px rgb(0 0 0 / .08); }
+  .btn { border:1px solid var(--border); background:var(--background); color:var(--foreground); font:inherit;
+         font-size:13px; font-weight:500; height:34px; padding:0 14px; border-radius:calc(var(--radius) - 2px);
+         cursor:pointer; box-shadow:var(--shadow); }
+  .btn:hover { background:var(--accent); }
+  .actions { display:flex; align-items:center; gap:10px; flex-wrap:wrap; }
+  .btn.danger { color:var(--danger); }
+  .btn.danger:hover { background:color-mix(in srgb, var(--danger) 10%, transparent); }
+  .btn:disabled { opacity:.5; cursor:not-allowed; }
+  :focus-visible { outline:2px solid var(--ring); outline-offset:2px; }
+
+  #list { display:grid; grid-template-columns:minmax(0,1fr); gap:12px; }
+  .task { padding:18px 20px; min-width:0; }
+  .head > div:first-child { min-width:0; }
+  .name { overflow-wrap:anywhere; }
+  .tab { white-space:nowrap; }
+  @media (max-width:640px) {
+    .wrap { padding:20px 16px 48px; }
+    h1 { font-size:21px; }
+    .actions { width:100%; justify-content:space-between; }
+    .toolbar { flex-direction:column; align-items:stretch; }
+    .tabs { display:grid; grid-template-columns:repeat(4,1fr); }
+    .tab { padding:6px 4px; font-size:12.5px; text-align:center; }
+    .toolbar .btn { width:100%; }
+    .task { padding:16px; }
+    .row { gap:10px; }
+    .pct { width:44px; }
+    .meta { gap:6px 16px; }
+  }
+
+  /* Boîte de dialogue (style shadcn AlertDialog) */
+  dialog { border:1px solid var(--border); border-radius:var(--radius); background:var(--background); color:var(--foreground);
+           padding:24px; width:min(420px, calc(100vw - 32px)); box-shadow:0 10px 30px rgb(0 0 0 / .25); }
+  dialog::backdrop { background:rgb(0 0 0 / .55); }
+  dialog h2 { margin:0 0 6px; font-size:17px; font-weight:600; letter-spacing:-.01em; }
+  dialog p { margin:0 0 20px; color:var(--muted-foreground); }
+  .dlg-actions { display:flex; justify-content:flex-end; gap:8px; flex-wrap:wrap; }
+  .btn.solid { background:var(--danger); border-color:var(--danger); color:#fff; }
+  .btn.solid:hover { opacity:.9; background:var(--danger); }
+  .head { display:flex; justify-content:space-between; align-items:center; gap:12px; }
+  .name { font-weight:600; letter-spacing:-.01em; }
+  .id { color:var(--muted-foreground); font-size:12px; font-variant-numeric:tabular-nums; margin-top:1px; }
+  .badge { display:inline-flex; align-items:center; gap:6px; font-size:12px; font-weight:500; padding:2px 10px;
+           border-radius:999px; border:1px solid var(--border); white-space:nowrap; }
+  .badge::before { content:""; width:6px; height:6px; border-radius:50%; background:currentColor; }
+  .running { --c:var(--info); } .done { --c:var(--success); }
+  .failed { --c:var(--danger); } .interrupted { --c:var(--warning); }
+  .badge { color:var(--c); }
+
+  .row { display:flex; align-items:center; gap:14px; margin:16px 0 12px; }
+  .bar { flex:1; height:8px; background:var(--muted); border-radius:999px; overflow:hidden; }
+  .fill { height:100%; background:var(--primary); border-radius:999px; transition:width .5s cubic-bezier(.4,0,.2,1); }
+  .failed .fill, .interrupted .fill { background:var(--c); }
+  .pct { width:56px; text-align:right; font-weight:600; font-variant-numeric:tabular-nums; }
+  .indet .fill { width:35% !important; animation:slide 1.5s ease-in-out infinite; }
+  @keyframes slide { 0%{transform:translateX(-100%)} 100%{transform:translateX(300%)} }
+  @media (prefers-reduced-motion:reduce){ .indet .fill{ animation:none; width:100% !important; opacity:.25; } .fill{transition:none} }
+
+  .meta { display:flex; gap:20px; flex-wrap:wrap; color:var(--muted-foreground); font-size:13px; }
+  .meta b { color:var(--foreground); font-weight:500; font-variant-numeric:tabular-nums; }
+  .detail { margin-top:12px; padding:8px 12px; background:var(--muted); border-radius:calc(var(--radius) - 4px);
+            font:12px/1.5 ui-monospace, "Cascadia Code", Consolas, monospace; color:var(--muted-foreground);
+            white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  details { margin-top:10px; }
+  summary { cursor:pointer; font-size:13px; color:var(--muted-foreground); width:max-content; }
+  summary:hover { color:var(--foreground); }
+  pre { margin:8px 0 0; padding:12px; border:1px solid var(--border); border-radius:calc(var(--radius) - 4px);
+        font:12px/1.6 ui-monospace, "Cascadia Code", Consolas, monospace; overflow:auto; max-height:220px; }
+
+  .empty { border:1px dashed var(--border); border-radius:var(--radius); text-align:center; padding:56px 20px;
+           color:var(--muted-foreground); }
+  .empty h3 { margin:0 0 4px; color:var(--foreground); font-size:15px; font-weight:600; }
+  code { background:var(--muted); padding:2px 6px; border-radius:4px; font:12px ui-monospace, Consolas, monospace; color:var(--foreground); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div>
+      <h1>AI Progress Tracker</h1>
+      <p class="sub">Suivi en direct des processus lancés depuis PowerShell.</p>
+    </div>
+    <div class="actions">
+      <span class="live" id="live"><span class="dot"></span><span id="liveText">Connexion…</span></span>
+      <button class="btn danger" id="stop">Arrêter le serveur</button>
+    </div>
+  </header>
+
+  <div class="stats">
+    <div class="card stat"><div class="k">En cours</div><div class="v" id="sRun">0</div></div>
+    <div class="card stat"><div class="k">Terminées</div><div class="v" id="sDone">0</div></div>
+    <div class="card stat"><div class="k">En échec</div><div class="v" id="sFail">0</div></div>
+    <div class="card stat"><div class="k">Progression moyenne</div><div class="v" id="sAvg">—</div></div>
+  </div>
+
+  <div class="toolbar">
+    <div class="tabs" role="tablist" id="tabs">
+      <button class="tab" role="tab" data-f="all" aria-selected="true">Toutes</button>
+      <button class="tab" role="tab" data-f="running" aria-selected="false">En cours</button>
+      <button class="tab" role="tab" data-f="done" aria-selected="false">Terminées</button>
+      <button class="tab" role="tab" data-f="problem" aria-selected="false">Problèmes</button>
+    </div>
+    <button class="btn" id="clear">Effacer les tâches terminées</button>
+  </div>
+
+  <div id="list"></div>
+</div>
+
+<dialog id="dlg" aria-labelledby="dlgTitle">
+  <h2 id="dlgTitle">Arrêter le serveur ?</h2>
+  <p id="dlgText"></p>
+  <div class="dlg-actions">
+    <button class="btn" id="dlgCancel">Annuler</button>
+    <button class="btn solid" id="dlgOk">Arrêter</button>
+  </div>
+</dialog>
+
+<script>
+const LABEL = { running:'En cours', done:'Terminé', failed:'Échec', interrupted:'Interrompu' };
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const fmt = s => { if (s == null) return '—'; s = Math.max(0, Math.round(s));
+  const h = Math.floor(s/3600), m = Math.floor(s%3600/60), x = s%60;
+  return h ? `${h} h ${m} min` : m ? `${m} min ${x} s` : `${x} s`; };
+let filter = 'all', tasks = [];
+const opened = new Set();
+
+function matches(t) {
+  return filter === 'all' || (filter === 'running' && t.status === 'running') ||
+    (filter === 'done' && t.status === 'done') ||
+    (filter === 'problem' && (t.status === 'failed' || t.status === 'interrupted'));
+}
+
+function render() {
+  const n = s => tasks.filter(t => t.status === s).length;
+  $('sRun').textContent = n('running'); $('sDone').textContent = n('done');
+  $('sFail').textContent = n('failed') + n('interrupted');
+  const act = tasks.filter(t => t.status === 'running' && t.percent != null);
+  $('sAvg').textContent = act.length ? Math.round(act.reduce((a,t)=>a+t.percent,0)/act.length) + ' %' : '—';
+
+  const shown = tasks.filter(matches);
+  if (!shown.length) {
+    $('list').innerHTML = `<div class="empty"><h3>Aucune tâche</h3>
+      Lancez-en une avec <code>Track-Run.ps1 -Name "…" -Command '…'</code></div>`;
+    return;
+  }
+  $('list').innerHTML = shown.map(t => {
+    const known = t.percent != null, live = t.status === 'running';
+    const pct = known ? t.percent : (t.status === 'done' ? 100 : 0);
+    const elapsed = live ? (Date.now() - new Date(t.started)) / 1000 : t.elapsed;
+    return `<article class="card task ${t.status}">
+      <div class="head">
+        <div><div class="name">${esc(t.name)}</div><div class="id">${esc(t.id)}</div></div>
+        <span class="badge">${LABEL[t.status] || esc(t.status)}</span>
+      </div>
+      <div class="row">
+        <div class="bar ${live && !known ? 'indet' : ''}" role="progressbar" aria-valuenow="${known ? pct : ''}" aria-valuemin="0" aria-valuemax="100">
+          <div class="fill" style="width:${pct}%"></div></div>
+        <div class="pct">${known || t.status === 'done' ? Math.round(pct) + ' %' : '—'}</div>
+      </div>
+      <div class="meta">
+        <span>Écoulé <b>${fmt(elapsed)}</b></span>
+        ${live ? `<span>Restant ≈ <b>${known ? fmt(t.eta) : '—'}</b></span>` : ''}
+        <span>Lignes <b>${t.lines}</b></span>
+        ${t.status === 'failed' ? `<span>Code de sortie <b>${t.exitCode}</b></span>` : ''}
+      </div>
+      <div class="detail">${esc(t.detail) || '&nbsp;'}</div>
+      <details data-id="${esc(t.id)}" ${opened.has(t.id) ? 'open' : ''}>
+        <summary>Dernières lignes</summary><pre>${esc((t.tail || []).join('\n'))}</pre>
+      </details>
+    </article>`;
+  }).join('');
+  $('list').querySelectorAll('details').forEach(d =>
+    d.addEventListener('toggle', () => d.open ? opened.add(d.dataset.id) : opened.delete(d.dataset.id)));
+}
+
+$('tabs').addEventListener('click', e => {
+  const b = e.target.closest('.tab'); if (!b) return;
+  filter = b.dataset.f;
+  document.querySelectorAll('.tab').forEach(x => x.setAttribute('aria-selected', x === b));
+  render();
+});
+$('clear').addEventListener('click', async () => { await fetch('/api/clear', { method:'POST' }); tick(); });
+
+let stopped = false;
+$('stop').addEventListener('click', () => {
+  const running = tasks.filter(t => t.status === 'running').length;
+  $('dlgText').textContent = running
+    ? `${running} tâche${running > 1 ? 's sont encore en cours' : ' est encore en cours'}. ${running > 1 ? 'Elles continueront' : 'Elle continuera'} de tourner mais ne ${running > 1 ? 'seront' : 'sera'} plus suivie${running > 1 ? 's' : ''}.`
+    : 'Toutes les tâches sont terminées. Le serveur redémarrera à la prochaine session Claude.';
+  $('dlg').showModal();
+});
+$('dlgCancel').addEventListener('click', () => $('dlg').close());
+$('dlgOk').addEventListener('click', async () => {
+  $('dlg').close();
+  stopped = true;
+  try { await fetch('/api/stop', { method:'POST' }); } catch {}
+  $('stop').disabled = true;
+  $('live').classList.add('off'); $('liveText').textContent = 'Serveur arrêté';
+  $('list').innerHTML = `<div class="empty"><h3>Serveur arrêté</h3>Il redémarrera automatiquement à la prochaine session Claude.</div>`;
+});
+
+async function tick() {
+  if (stopped) return;
+  try {
+    tasks = await (await fetch('/api/tasks', { cache:'no-store' })).json();
+    $('live').classList.remove('off');
+    $('liveText').textContent = 'Actualisé à ' + new Date().toLocaleTimeString('fr-FR');
+    render();
+  } catch { $('live').classList.add('off'); $('liveText').textContent = 'Serveur injoignable'; }
+}
+tick(); setInterval(tick, 1000);
+</script>
+</body>
+</html>
