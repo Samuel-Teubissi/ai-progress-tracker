@@ -1,7 +1,7 @@
 # Progress Tracker — journal des versions
 
-## 1.8.0 — 2026-12-30 (installée)
-Coupure de connexion pendant une réponse Claude : timer en pause, « Hors connexion » avec le numéro d’essai et notification ; une réponse abandonnée sur une erreur réseau ou API est « Interrompue ». Les coupures sont enregistrées et l’emplacement des tâches est annoncé dans ~/.progress-tracker/location.json, pour que Barthélemy affiche les mêmes durées.
+## 1.8.0 — 2026-12-30 (publiée)
+Suivi des réponses Claude en cours (application de bureau, onglet Code) avec étape actuelle et ouverture de la discussion ; durée minimale affichée réglable. Coupure de connexion pendant une réponse Claude : timer en pause, « Hors connexion » avec le numéro d’essai et notification ; une réponse abandonnée sur une erreur réseau ou API est « Interrompue ». Les coupures sont enregistrées et l’emplacement des tâches est annoncé dans ~/.progress-tracker/location.json, pour que Barthélemy affiche les mêmes durées.
 
 ## 1.7.0 — 2026-12-28 (publiée)
 Langue de l interface : Système / Français / English (Paramètres > Général), appliquée aussi au menu et à l infobulle de la zone de notification et aux notifications.
