@@ -127,6 +127,7 @@ struct Inner {
     snapshot: Vec<TaskView>,
     prev_status: HashMap<String, String>,
     offline: HashSet<String>,
+    waiting: HashSet<String>,
     initialized: bool,
     stopping: HashSet<String>,
     last_seen_ms: i64,
@@ -395,6 +396,7 @@ fn refresh(app: &AppHandle) -> Vec<TaskView> {
     let settings = st.settings.lock().unwrap().clone();
     let mut finished = vec![];
     let mut lost = vec![];
+    let mut asking = vec![];
     {
         let mut inner = st.inner.lock().unwrap();
         if inner.initialized {
@@ -412,6 +414,12 @@ fn refresh(app: &AppHandle) -> Vec<TaskView> {
             lost.extend(views.iter().filter(|v| offline.contains(&v.t.id) && !inner.offline.contains(&v.t.id)).cloned());
         }
         inner.offline = offline;
+        // clé = tâche + date de la question : une nouvelle question notifie de nouveau
+        let waiting: HashSet<String> = views.iter().filter_map(waiting_key).collect();
+        if inner.initialized {
+            asking.extend(views.iter().filter(|v| waiting_key(v).is_some_and(|k| !inner.waiting.contains(&k))).cloned());
+        }
+        inner.waiting = waiting;
         inner.prev_status = views.iter().map(|v| (v.t.id.clone(), v.t.status.clone())).collect();
         inner.initialized = true;
         inner.snapshot = views.clone();
@@ -422,7 +430,11 @@ fn refresh(app: &AppHandle) -> Vec<TaskView> {
     if settings.notifications != "none" {
         for v in &lost {
             let title = if is_en(&settings) { "Connection lost" } else { "Connexion perdue" };
-            let _ = toast(app, title, &v.t.name);
+            let _ = toast(app, title, &v.t.name, session_of(&v.t));
+        }
+        for v in &asking {
+            let title = if is_en(&settings) { "Claude is waiting for your answer" } else { "Claude attend votre réponse" };
+            let _ = toast(app, title, &v.t.name, session_of(&v.t));
         }
     }
     update_tray(app, &views);
@@ -432,6 +444,11 @@ fn refresh(app: &AppHandle) -> Vec<TaskView> {
 /// Réponse Claude en attente du retour de la connexion (voir claude.rs).
 fn is_offline(v: &TaskView) -> bool {
     v.t.status == "running" && v.t.extra.contains_key("offlineSince")
+}
+
+fn waiting_key(v: &TaskView) -> Option<String> {
+    let since = v.t.extra.get("waitingSince").and_then(Value::as_str).filter(|_| v.t.status == "running")?;
+    Some(format!("{}|{since}", v.t.id))
 }
 
 fn notify(app: &AppHandle, s: &Settings, v: &TaskView) {
@@ -458,17 +475,21 @@ fn notify(app: &AppHandle, s: &Settings, v: &TaskView) {
             if en { format!("{} — the process stopped without reporting back.", v.t.name) } else { format!("{} — le processus s’est arrêté sans rendre compte.", v.t.name) },
         ),
     };
-    let _ = toast(app, &title, &body);
+    let _ = toast(app, &title, &body, session_of(&v.t));
 }
 
 /// Affiche un toast Windows (API native WinRT) avec l'identité de l'app et remonte l'erreur éventuelle.
-fn toast(app: &AppHandle, title: &str, body: &str) -> Result<(), String> {
+/// Avec `session`, un clic sur la notification ouvre la discussion dans Claude.
+fn toast(app: &AppHandle, title: &str, body: &str, session: Option<&str>) -> Result<(), String> {
     register_notification_identity(app);
-    tauri_winrt_notification::Toast::new(&app.config().identifier)
-        .title(title)
-        .text1(body)
-        .show()
-        .map_err(|e| e.to_string())
+    let mut t = tauri_winrt_notification::Toast::new(&app.config().identifier).title(title).text1(body);
+    if let Some(session) = session.map(String::from) {
+        t = t.on_activated(move |_| {
+            let _ = launch_session(&session);
+            Ok(())
+        });
+    }
+    t.show().map_err(|e| e.to_string())
 }
 
 fn update_tray(app: &AppHandle, views: &[TaskView]) {
@@ -716,9 +737,9 @@ async fn search_logs(app: AppHandle, query: String) -> Vec<String> {
 async fn test_notification(app: AppHandle) -> Result<(), String> {
     let en = is_en(&app.state::<AppState>().settings.lock().unwrap());
     if en {
-        toast(&app, "Test notification", "AI Progress Tracker can notify you when a task finishes or fails.")
+        toast(&app, "Test notification", "AI Progress Tracker can notify you when a task finishes or fails.", None)
     } else {
-        toast(&app, "Notification de test", "AI Progress Tracker peut vous prévenir quand une tâche se termine ou échoue.")
+        toast(&app, "Notification de test", "AI Progress Tracker peut vous prévenir quand une tâche se termine ou échoue.", None)
     }
 }
 
@@ -912,6 +933,19 @@ fn open_url(url: String) -> Result<(), String> {
     Command::new("explorer.exe").arg(&url).spawn().map(|_| ()).map_err(|e| e.to_string())
 }
 
+/// Identifiant de la discussion Claude d'une tâche, s'il est exploitable.
+fn session_of(t: &Task) -> Option<&str> {
+    t.extra.get("sessionId").and_then(Value::as_str).filter(|s| s.starts_with("local_") && valid_id(s))
+}
+
+fn launch_session(session: &str) -> Result<(), String> {
+    Command::new("rundll32.exe")
+        .args(["url.dll,FileProtocolHandler", &format!("claude://code/continue?session={session}")])
+        .spawn()
+        .map(|_| ())
+        .map_err(|e| e.to_string())
+}
+
 /// Ouvre la discussion correspondante dans l'application Claude.
 #[tauri::command]
 fn open_discussion(app: AppHandle, id: String) -> Result<(), String> {
@@ -920,11 +954,7 @@ fn open_discussion(app: AppHandle, id: String) -> Result<(), String> {
     }
     let st = app.state::<AppState>();
     let t = read_task(&st.state_dir().join(format!("{id}.json"))).ok_or("Tâche introuvable")?;
-    let session = t.extra.get("sessionId").and_then(Value::as_str).filter(|s| s.starts_with("local_") && valid_id(s)).ok_or("Discussion inconnue")?;
-    Command::new("rundll32.exe")
-        .args(["url.dll,FileProtocolHandler", &format!("claude://code/continue?session={session}")])
-        .spawn()
-        .map_err(|e| e.to_string())?;
+    launch_session(session_of(&t).ok_or("Discussion inconnue")?)?;
     hide_flyout(&app, false);
     Ok(())
 }

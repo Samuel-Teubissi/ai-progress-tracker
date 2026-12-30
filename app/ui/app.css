@@ -240,3 +240,13 @@ body.light{background:#f6f8fc}
 /* 1.6.4 : onglet actif = couleur de fond de l app ; toast plus aere */
 .pt .pt-tabs .pt-tab.is-active{background:var(--bg)}
 .pt-toast-in{padding:16px 12px}
+
+/* Claude attend une réponse de l’utilisateur : carte et barre jaunes */
+.pt{--wait:#facc15;--wait-text:#facc15}
+.pt[data-theme=light]{--wait:#eab308;--wait-text:#854d0e}
+.pt .st-wait{--c:var(--wait-text)}
+.pt .pt-task.st-wait{background:color-mix(in srgb,var(--wait) 14%,transparent)}
+.pt .pt-badge.wait{background:color-mix(in srgb,var(--wait) 18%,transparent);color:var(--wait-text)}
+.pt .pt-bar.wait{height:6px}
+.pt .pt-bar.wait i{background:var(--wait)}
+.pt .st-wait .pt-out,.pt .st-wait .pt-st{color:var(--wait-text);font-weight:600}

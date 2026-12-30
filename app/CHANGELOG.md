@@ -1,5 +1,8 @@
 # Progress Tracker — journal des versions
 
+## 1.9.0 — 2026-12-30 (publiée)
+Question de Claude en attente : carte et barre jaunes, notification dédiée (aussi pour la validation d un plan). Un clic sur la notification d une discussion l ouvre dans Claude.
+
 ## 1.8.0 — 2026-12-30 (publiée)
 Suivi des réponses Claude en cours (application de bureau, onglet Code) avec étape actuelle et ouverture de la discussion ; durée minimale affichée réglable. Coupure de connexion pendant une réponse Claude : timer en pause, « Hors connexion » avec le numéro d’essai et notification ; une réponse abandonnée sur une erreur réseau ou API est « Interrompue ». Les coupures sont enregistrées et l’emplacement des tâches est annoncé dans ~/.progress-tracker/location.json, pour que Barthélemy affiche les mêmes durées.
 

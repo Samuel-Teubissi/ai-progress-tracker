@@ -40,6 +40,8 @@ struct Transcript {
     outages: Vec<(i64, Option<i64>)>,
     /// (essai, maximum) de la dernière tentative de reconnexion
     retry: (u64, u64),
+    /// Question posée à l'utilisateur et restée sans réponse (identifiant de l'appel, date).
+    waiting: Option<(String, i64)>,
     /// Réponse abandonnée sur une erreur de l'API (date, message).
     api_failure: Option<(i64, String)>,
 }
@@ -150,6 +152,10 @@ impl Watcher {
                 _ => "Connexion perdue · nouvelle tentative…".into(),
             };
         }
+        let waiting = t.waiting_since(start).filter(|_| offline.is_none());
+        if waiting.is_some() {
+            detail = "En attente de votre réponse".into();
+        }
         let paused = t.paused_ms(start, offline.unwrap_or(i64::MAX));
         let tail: Vec<&String> = t.activity.iter().filter(|a| a.0 >= start).map(|a| &a.1).collect();
         let project = Path::new(&s.cwd).file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
@@ -165,6 +171,9 @@ impl Watcher {
         });
         if let Some(o) = offline {
             new["offlineSince"] = json!(iso(o));
+        }
+        if let Some(w) = waiting {
+            new["waitingSince"] = json!(iso(w));
         }
         if paused > 0 {
             new["pausedMs"] = json!(paused);
@@ -217,6 +226,7 @@ impl Watcher {
             }
             if let Some(o) = v.as_object_mut() {
                 o.remove("offlineSince");
+                o.remove("waitingSince");
             }
             if let Some(f) = failure.filter(|_| status == "interrupted") {
                 v["detail"] = json!(f);
@@ -254,6 +264,11 @@ impl Transcript {
     /// Début de la coupure en cours pendant la réponse commencée à `start`.
     fn offline_since(&self, start: i64) -> Option<i64> {
         self.outages.last().filter(|o| o.1.is_none() && o.0 >= start).map(|o| o.0)
+    }
+
+    /// Date de la question sans réponse posée pendant la réponse commencée à `start`.
+    fn waiting_since(&self, start: i64) -> Option<i64> {
+        self.waiting.as_ref().map(|w| w.1).filter(|at| *at >= start)
     }
 
     /// Temps hors connexion entre `start` et `until`.
@@ -322,6 +337,15 @@ impl Transcript {
         // une nouvelle demande : la coupure de la réponse précédente est close
         if v["type"] == "user" && content[0]["type"] != "tool_result" {
             self.end_outage(at);
+            self.waiting = None; // nouvelle demande ou interruption
+        }
+        // la réponse de l'utilisateur arrive comme résultat de l'appel
+        if v["type"] == "user" {
+            if let Some((id, _)) = &self.waiting {
+                if content.as_array().into_iter().flatten().any(|c| c["tool_use_id"].as_str() == Some(id.as_str())) {
+                    self.waiting = None;
+                }
+            }
         }
         if v["type"] != "assistant" {
             return;
@@ -336,6 +360,9 @@ impl Transcript {
         for c in content.as_array().into_iter().flatten().filter(|c| c["type"] == "tool_use") {
             let name = c["name"].as_str().unwrap_or_default();
             let input = &c["input"];
+            if name == "AskUserQuestion" || name == "ExitPlanMode" {
+                self.waiting = c["id"].as_str().map(|id| (id.to_string(), at));
+            }
             if name.ends_with("update_plan") || name == "TodoWrite" {
                 self.apply_plan(input, at);
             } else if name == "TaskCreate" {
@@ -429,6 +456,19 @@ mod tests {
         assert_eq!(t.offline_since(start), Some(start + 30_000));
         assert_eq!(t.paused_ms(start, start + 40_000), 25_000);
         assert!(t.api_failure.is_some());
+    }
+
+    #[test]
+    fn question_puis_reponse() {
+        let mut t = Transcript::default();
+        let ask = json!({"type": "assistant", "message": {"content": [{"type": "tool_use", "id": "q1", "name": "AskUserQuestion", "input": {}}]}});
+        let other = json!({"type": "user", "message": {"content": [{"type": "tool_result", "tool_use_id": "autre"}]}});
+        let answer = json!({"type": "user", "message": {"content": [{"type": "tool_result", "tool_use_id": "q1"}]}});
+        t.apply(&line(5, ask));
+        t.apply(&line(6, other));
+        assert!(t.waiting_since(0).is_some());
+        t.apply(&line(30, answer));
+        assert!(t.waiting_since(0).is_none());
     }
 
     #[test]

@@ -27,7 +27,7 @@
     'Aucune tâche en cours': 'No running tasks', 'Aucune tâche en cours.': 'No running tasks.', 'Aucune tâche terminée.': 'No finished tasks.',
     'Les réponses en cours dans Claude et les commandes PowerShell longues apparaîtront ici.': 'Running Claude replies and long PowerShell commands will appear here.',
     'Ouvrir la discussion': 'Open the chat', 'Durée minimale affichée': 'Minimum duration shown', 'Les tâches plus courtes sont masquées, sauf les échecs.': 'Shorter tasks are hidden, except failures.',
-    '10 secondes': '10 seconds', '30 secondes': '30 seconds', '1 minute': '1 minute', '2 minutes': '2 minutes', '5 minutes': '5 minutes', '10 minutes': '10 minutes', 'Réponse terminée': 'Reply finished', 'Réflexion…': 'Thinking…', 'Discussion Claude': 'Claude chat', 'Hors connexion': 'Offline', 'Connexion perdue · nouvelle tentative…': 'Connection lost · retrying…',
+    '10 secondes': '10 seconds', '30 secondes': '30 seconds', '1 minute': '1 minute', '2 minutes': '2 minutes', '5 minutes': '5 minutes', '10 minutes': '10 minutes', 'Réponse terminée': 'Reply finished', 'Réflexion…': 'Thinking…', 'Discussion Claude': 'Claude chat', 'Hors connexion': 'Offline', 'En attente': 'Waiting', 'En attente de votre réponse': 'Waiting for your answer', 'Connexion perdue · nouvelle tentative…': 'Connection lost · retrying…',
     'Voir l’historique': 'View history', 'Aucune tâche ne correspond à la recherche.': 'No task matches the search.',
     'Aucun problème : tout s’est bien passé.': 'No issues: everything went well.',
     'Vérifiez l’orthographe ou élargissez les filtres de projet et de statut.': 'Check the spelling or widen the project and status filters.',

@@ -1,4 +1,4 @@
-const DEMO_VERSION = '1.8.0'; // synchronisée par bump-version.ps1
+const DEMO_VERSION = '1.9.0'; // synchronisée par bump-version.ps1
 'use strict';
 /* AI Progress Tracker — interface du flyout. Les données viennent du cœur Rust (Tauri) ;
    hors Tauri (aperçu navigateur), un jeu de démonstration est utilisé. */
@@ -44,7 +44,7 @@ const ICON = {
   sort: svg(16, 1.75, P.sort), expandall: svg(16, 1.75, P.expandall), collapseall: svg(16, 1.75, P.collapseall),
   search: svg(14, 1.75, P.search), info: svg(14, 1.75, P.info), clock20: svg(20, 1.75, P.clock),
 };
-const statusIcon = (st, s = 16) => svg(s, 2, { running: P.spin, done: P.ok, failed: P.err, interrupted: P.int, stopped: P.stopc }[st] || P.ok);
+const statusIcon = (st, s = 16) => svg(s, 2, { running: P.spin, done: P.ok, failed: P.err, interrupted: P.int, stopped: P.stopc, waiting: P.chat }[st] || P.ok);
 
 const ST = {
   running: { cls: 'st-run', badge: 'run', label: 'En cours' },
@@ -55,8 +55,11 @@ const ST = {
 };
 const isOffline = t => t.status === 'running' && !!t.offlineSince;
 const OFFLINE = { cls: 'st-int', badge: 'int', label: 'Hors connexion' };
-const stOf = t => isOffline(t) ? OFFLINE : ST[t.status] || ST.done;
-const iconOf = t => isOffline(t) ? 'interrupted' : t.status;
+/* Claude a posé une question (ou proposé un plan) et attend l’utilisateur */
+const isWaiting = t => t.status === 'running' && !!t.waitingSince && !isOffline(t);
+const WAITING = { cls: 'st-wait', badge: 'wait', label: 'En attente' };
+const stOf = t => isOffline(t) ? OFFLINE : isWaiting(t) ? WAITING : ST[t.status] || ST.done;
+const iconOf = t => isOffline(t) ? 'interrupted' : isWaiting(t) ? 'waiting' : t.status;
 const isClaude = t => t.source === 'claude';
 const isProblem = t => t.status === 'failed' || t.status === 'interrupted';
 
@@ -176,11 +179,11 @@ function taskArticle(t, histMode, mode = 'normal') {
   const more = `<button type="button" class="pt-more" data-act="more" data-id="${id}" aria-label="${tailOpen ? 'Masquer' : 'Afficher'} les dernières lignes" title="Afficher les dernières lignes" aria-expanded="${tailOpen}">${svg(14, 1.75, P.down)}</button>`;
   const dot = '<span class="pt-dotsep" aria-hidden="true">·</span>';
   const est = running ? estimateOf(t) : null;
-  const pct = running && !isOffline(t) && t.percent != null ? `${Math.round(t.percent)} %` : null;
+  const pct = running && !isOffline(t) && !isWaiting(t) && t.percent != null ? `${Math.round(t.percent)} %` : null;
   const stLbl = pct || s.label;
   const stEl = est ? `<span class="pt-st" data-est-pct="${id}">${esc(s.label)}</span>` : `<span class="pt-st">${esc(stLbl)}</span>`;
   const estHtml = tailOpen && est ? estNote(t, est) : '';
-  const barEl = running && !isOffline(t) ? (est ? `<div class="pt-bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-label="Progression estimée"><i data-est-bar="${id}" style="width:0%"></i></div>` : t.percent != null
+  const barEl = isWaiting(t) ? '<div class="pt-bar wait" role="progressbar" aria-label="En attente de votre réponse"><i style="width:100%"></i></div>' : running && !isOffline(t) ? (est ? `<div class="pt-bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-label="Progression estimée"><i data-est-bar="${id}" style="width:0%"></i></div>` : t.percent != null
     ? `<div class="pt-bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(t.percent)}" aria-label="Progression"><i style="width:${Math.min(100, t.percent)}%"></i></div>`
     : `<div class="pt-bar ind" role="progressbar" aria-label="Progression indéterminée"><i></i></div>`) : '';
   const timeEl = running ? `<em data-run="${id}"></em>` : `<em>${esc(dur(elapsedOf(t)))}</em>`;
@@ -296,14 +299,14 @@ function badgeFor(t) {
 }
 function badgeLong(t) {
   const s = stOf(t);
-  const txt = t.status === 'failed' ? `Échec · code ${t.exitCode ?? '?'}` : t.status === 'running' && !isOffline(t) && t.percent != null ? `En cours · ${Math.round(t.percent)} %` : s.label;
+  const txt = t.status === 'failed' ? `Échec · code ${t.exitCode ?? '?'}` : t.status === 'running' && !isOffline(t) && !isWaiting(t) && t.percent != null ? `En cours · ${Math.round(t.percent)} %` : s.label;
   return badgeBtn(s.badge, `${statusIcon(iconOf(t), 12)}${txt}`, tabOf(t.status));
 }
 let detailSig = '';
 function renderDetail(force) {
   const t = curTask();
   if (!t) { if (view === 'detail') { toast('Cette tâche n’existe plus.'); go('list'); } return; }
-  const sig = [t.status, t.offlineSince, t.percent, t.exitCode, t.endedMs, t.name].join('|');
+  const sig = [t.status, t.offlineSince, t.waitingSince, t.percent, t.exitCode, t.endedMs, t.name].join('|');
   if (!force && sig === detailSig) { updateDetailTimes(); return; }
   detailSig = sig;
   $('#dBadge').innerHTML = badgeFor(t);
