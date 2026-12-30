@@ -1,4 +1,4 @@
-const DEMO_VERSION = '1.7.0'; // synchronisée par bump-version.ps1
+const DEMO_VERSION = '1.8.0'; // synchronisée par bump-version.ps1
 'use strict';
 /* AI Progress Tracker — interface du flyout. Les données viennent du cœur Rust (Tauri) ;
    hors Tauri (aperçu navigateur), un jeu de démonstration est utilisé. */
@@ -53,7 +53,10 @@ const ST = {
   interrupted: { cls: 'st-int', badge: 'int', label: 'Interrompue' },
   stopped: { cls: 'st-stop', badge: 'stop', label: 'Arrêtée' },
 };
-const stOf = t => ST[t.status] || ST.done;
+const isOffline = t => t.status === 'running' && !!t.offlineSince;
+const OFFLINE = { cls: 'st-int', badge: 'int', label: 'Hors connexion' };
+const stOf = t => isOffline(t) ? OFFLINE : ST[t.status] || ST.done;
+const iconOf = t => isOffline(t) ? 'interrupted' : t.status;
 const isClaude = t => t.source === 'claude';
 const isProblem = t => t.status === 'failed' || t.status === 'interrupted';
 
@@ -95,8 +98,12 @@ const dayLabel = ms => {
   const diff = Math.round((t - dd) / 864e5);
   return diff === 0 ? 'Aujourd’hui' : diff === 1 ? 'Hier' : `${d.getDate()} ${MONTHS[d.getMonth()]} ${d.getFullYear()}`;
 };
-const elapsedOf = t => t.status === 'running' ? (Date.now() - (t.startedMs || Date.now())) / 1000
-  : (t.endedMs || t.updatedMs) && t.startedMs ? ((t.endedMs || t.updatedMs) - t.startedMs) / 1000 : (t.elapsed || 0);
+/* le temps hors connexion ne compte pas : le timer s’arrête pendant une coupure */
+const elapsedOf = t => {
+  const paused = t.pausedMs || 0;
+  if (t.status === 'running') return ((isOffline(t) ? Date.parse(t.offlineSince) : Date.now()) - (t.startedMs || Date.now()) - paused) / 1000;
+  return (t.endedMs || t.updatedMs) && t.startedMs ? ((t.endedMs || t.updatedMs) - t.startedMs - paused) / 1000 : (t.elapsed || 0);
+};
 const endOf = t => t.endedMs || t.updatedMs || t.startedMs || 0;
 const plural = (n, one, many) => `${n}\u00a0${n > 1 ? many : one}`;
 const MIN_OPTS = [[0, 'Aucune'], [10, '10 secondes'], [30, '30 secondes'], [60, '1 minute'], [120, '2 minutes'], [300, '5 minutes'], [600, '10 minutes']];
@@ -131,6 +138,7 @@ function estimateOf(t) {
 const estNote = (t, e) => `<div class="pt-est">${svg(12, 1.75, P.info)}<span>Estimation approximative, d’après ${plural(e.n, 'exécution précédente', 'exécutions précédentes')} de cette commande (durée habituelle ≈ ${dur(e.med)}). <b data-est-left="${esc(t.id)}"></b></span></div>`;
 function runText(t) {
   const e = elapsedOf(t);
+  if (isOffline(t)) return `${clock(e)} · en pause depuis ${clock((Date.now() - Date.parse(t.offlineSince)) / 1000)}`;
   if (isClaude(t)) return clock(e);
   return `${clock(e)} écoulé`;
 }
@@ -168,11 +176,11 @@ function taskArticle(t, histMode, mode = 'normal') {
   const more = `<button type="button" class="pt-more" data-act="more" data-id="${id}" aria-label="${tailOpen ? 'Masquer' : 'Afficher'} les dernières lignes" title="Afficher les dernières lignes" aria-expanded="${tailOpen}">${svg(14, 1.75, P.down)}</button>`;
   const dot = '<span class="pt-dotsep" aria-hidden="true">·</span>';
   const est = running ? estimateOf(t) : null;
-  const pct = running && t.percent != null ? `${Math.round(t.percent)} %` : null;
+  const pct = running && !isOffline(t) && t.percent != null ? `${Math.round(t.percent)} %` : null;
   const stLbl = pct || s.label;
   const stEl = est ? `<span class="pt-st" data-est-pct="${id}">${esc(s.label)}</span>` : `<span class="pt-st">${esc(stLbl)}</span>`;
   const estHtml = tailOpen && est ? estNote(t, est) : '';
-  const barEl = running ? (est ? `<div class="pt-bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-label="Progression estimée"><i data-est-bar="${id}" style="width:0%"></i></div>` : t.percent != null
+  const barEl = running && !isOffline(t) ? (est ? `<div class="pt-bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-label="Progression estimée"><i data-est-bar="${id}" style="width:0%"></i></div>` : t.percent != null
     ? `<div class="pt-bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(t.percent)}" aria-label="Progression"><i style="width:${Math.min(100, t.percent)}%"></i></div>`
     : `<div class="pt-bar ind" role="progressbar" aria-label="Progression indéterminée"><i></i></div>`) : '';
   const timeEl = running ? `<em data-run="${id}"></em>` : `<em>${esc(dur(elapsedOf(t)))}</em>`;
@@ -190,9 +198,9 @@ function taskArticle(t, histMode, mode = 'normal') {
     const cmore = `<button type="button" class="pt-more" data-act="more" data-id="${id}" aria-label="${tailOpen ? 'Voir moins' : 'Voir plus'}" title="${tailOpen ? 'Voir moins' : 'Voir plus'}" aria-expanded="${tailOpen}">${svg(14, 1.75, P.down)}</button>`;
     const detailsBtn = `<button type="button" class="pt-ib xs" data-act="details" data-id="${id}" aria-label="Détails" title="Détails">${svg(14, 1.75, P.details)}</button>`;
     const x = tailOpen ? `<div class="pt-cx">${flatProj}${out}${bar}${estHtml}${tail}<div class="pt-cxa">${acts}${detailsBtn}</div></div>` : '';
-    return `<article class="pt-task pt-cp ${s.cls}"><span class="pt-ti">${statusIcon(t.status)}</span><a class="pt-name" data-act="${nameAct}" data-id="${id}" tabindex="0" title="${esc(t.name)}">${esc(t.name)}</a>${badge}${cmore}${x}</article>`;
+    return `<article class="pt-task pt-cp ${s.cls}"><span class="pt-ti">${statusIcon(iconOf(t))}</span><a class="pt-name" data-act="${nameAct}" data-id="${id}" tabindex="0" title="${esc(t.name)}">${esc(t.name)}</a>${badge}${cmore}${x}</article>`;
   }
-  return `<article class="pt-task ${s.cls}"><span class="pt-ti">${statusIcon(t.status)}</span><div><div class="pt-l1"><a class="pt-name" data-act="${nameAct}" data-id="${id}" tabindex="0" title="${esc(t.name)}">${esc(t.name)}</a></div>${proj}${out}${bar}${estHtml}${tail}</div><div class="pt-acts">${acts}<button type="button" class="pt-ib xs" data-act="details" data-id="${id}" aria-label="Détails" title="Détails">${svg(14, 1.75, P.details)}</button>${more}</div></article>`;
+  return `<article class="pt-task ${s.cls}"><span class="pt-ti">${statusIcon(iconOf(t))}</span><div><div class="pt-l1"><a class="pt-name" data-act="${nameAct}" data-id="${id}" tabindex="0" title="${esc(t.name)}">${esc(t.name)}</a></div>${proj}${out}${bar}${estHtml}${tail}</div><div class="pt-acts">${acts}<button type="button" class="pt-ib xs" data-act="details" data-id="${id}" aria-label="Détails" title="Détails">${svg(14, 1.75, P.details)}</button>${more}</div></article>`;
 }
 
 function renderList() {
@@ -284,18 +292,18 @@ const TAB_NAMES = { all: 'Toutes', running: 'En cours', done: 'Terminées', prob
 const badgeBtn = (cls, inner, f) => `<button type="button" class="pt-badge ${cls}" data-act="badge-tab" data-f="${f}" title="Voir l’onglet « ${TAB_NAMES[f]} »">${inner}</button>`;
 function badgeFor(t) {
   const s = stOf(t);
-  return badgeBtn(s.badge, `${statusIcon(t.status, 12)}${s.label}`, tabOf(t.status));
+  return badgeBtn(s.badge, `${statusIcon(iconOf(t), 12)}${s.label}`, tabOf(t.status));
 }
 function badgeLong(t) {
   const s = stOf(t);
-  const txt = t.status === 'failed' ? `Échec · code ${t.exitCode ?? '?'}` : t.status === 'running' && t.percent != null ? `En cours · ${Math.round(t.percent)} %` : s.label;
-  return badgeBtn(s.badge, `${statusIcon(t.status, 12)}${txt}`, tabOf(t.status));
+  const txt = t.status === 'failed' ? `Échec · code ${t.exitCode ?? '?'}` : t.status === 'running' && !isOffline(t) && t.percent != null ? `En cours · ${Math.round(t.percent)} %` : s.label;
+  return badgeBtn(s.badge, `${statusIcon(iconOf(t), 12)}${txt}`, tabOf(t.status));
 }
 let detailSig = '';
 function renderDetail(force) {
   const t = curTask();
   if (!t) { if (view === 'detail') { toast('Cette tâche n’existe plus.'); go('list'); } return; }
-  const sig = [t.status, t.percent, t.exitCode, t.endedMs, t.name].join('|');
+  const sig = [t.status, t.offlineSince, t.percent, t.exitCode, t.endedMs, t.name].join('|');
   if (!force && sig === detailSig) { updateDetailTimes(); return; }
   detailSig = sig;
   $('#dBadge').innerHTML = badgeFor(t);

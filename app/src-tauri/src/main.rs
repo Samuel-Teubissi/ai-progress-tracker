@@ -126,6 +126,7 @@ struct Inner {
     cache: HashMap<String, Entry>,
     snapshot: Vec<TaskView>,
     prev_status: HashMap<String, String>,
+    offline: HashSet<String>,
     initialized: bool,
     stopping: HashSet<String>,
     last_seen_ms: i64,
@@ -177,6 +178,15 @@ fn find_home() -> PathBuf {
         }
     }
     PathBuf::from(DEFAULT_HOME)
+}
+
+/// Indique aux autres outils (Barthélemy) où lire les tâches suivies. Hors d'%APPDATA% : un
+/// programme lancé par l'application Claude empaquetée y verrait une copie privée.
+fn publish_location(home: &Path) {
+    let Some(user) = std::env::var_os("USERPROFILE") else { return };
+    let dir = PathBuf::from(user).join(".progress-tracker");
+    let data = serde_json::json!({ "stateDir": home.join("state"), "version": env!("CARGO_PKG_VERSION") });
+    let _ = fs::create_dir_all(&dir).and_then(|_| fs::write(dir.join("location.json"), data.to_string()));
 }
 
 fn parse_ms(s: &Option<String>) -> Option<i64> {
@@ -384,6 +394,7 @@ fn refresh(app: &AppHandle) -> Vec<TaskView> {
     let views = scan(&st);
     let settings = st.settings.lock().unwrap().clone();
     let mut finished = vec![];
+    let mut lost = vec![];
     {
         let mut inner = st.inner.lock().unwrap();
         if inner.initialized {
@@ -396,6 +407,11 @@ fn refresh(app: &AppHandle) -> Vec<TaskView> {
                 }
             }
         }
+        let offline: HashSet<String> = views.iter().filter(|v| is_offline(v)).map(|v| v.t.id.clone()).collect();
+        if inner.initialized {
+            lost.extend(views.iter().filter(|v| offline.contains(&v.t.id) && !inner.offline.contains(&v.t.id)).cloned());
+        }
+        inner.offline = offline;
         inner.prev_status = views.iter().map(|v| (v.t.id.clone(), v.t.status.clone())).collect();
         inner.initialized = true;
         inner.snapshot = views.clone();
@@ -403,8 +419,19 @@ fn refresh(app: &AppHandle) -> Vec<TaskView> {
     for v in finished.iter().filter(|v| long_enough(v, settings.min_duration_secs)) {
         notify(app, &settings, v);
     }
+    if settings.notifications != "none" {
+        for v in &lost {
+            let title = if is_en(&settings) { "Connection lost" } else { "Connexion perdue" };
+            let _ = toast(app, title, &v.t.name);
+        }
+    }
     update_tray(app, &views);
     views
+}
+
+/// Réponse Claude en attente du retour de la connexion (voir claude.rs).
+fn is_offline(v: &TaskView) -> bool {
+    v.t.status == "running" && v.t.extra.contains_key("offlineSince")
 }
 
 fn notify(app: &AppHandle, s: &Settings, v: &TaskView) {
@@ -412,7 +439,7 @@ fn notify(app: &AppHandle, s: &Settings, v: &TaskView) {
         return;
     }
     let secs = match (v.started_ms, v.ended_ms.or(v.updated_ms)) {
-        (Some(a), Some(b)) => (b - a) / 1000,
+        (Some(a), Some(b)) => (b - a - v.t.extra.get("pausedMs").and_then(Value::as_i64).unwrap_or(0)) / 1000,
         _ => v.t.elapsed.unwrap_or(0.0) as i64,
     };
     let en = is_en(s);
@@ -421,6 +448,10 @@ fn notify(app: &AppHandle, s: &Settings, v: &TaskView) {
         "failed" => (
             format!("{} · code {}", if en { "Failed" } else { "Échec" }, v.t.exit_code.map(|c| c.to_string()).unwrap_or_else(|| "?".into())),
             v.t.name.clone(),
+        ),
+        _ if v.t.id.starts_with(claude::PREFIX) => (
+            (if en { "Reply interrupted" } else { "Réponse interrompue" }).to_string(),
+            format!("{} — {}", v.t.name, v.t.detail.as_deref().unwrap_or_default()),
         ),
         _ => (
             (if en { "Task interrupted" } else { "Tâche interrompue" }).to_string(),
@@ -909,6 +940,7 @@ fn main() {
     let home = find_home();
     let settings = load_settings(&home.join("settings.json"));
     let _ = fs::create_dir_all(home.join("state"));
+    publish_location(&home);
 
     let app = tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|app, args, _cwd| {

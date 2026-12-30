@@ -36,6 +36,12 @@ struct Transcript {
     plan_at: i64,
     activity: VecDeque<(i64, String)>,
     interrupted_at: i64,
+    /// Coupures de connexion (début, fin) ; fin absente tant que Claude n'a pas répondu à nouveau.
+    outages: Vec<(i64, Option<i64>)>,
+    /// (essai, maximum) de la dernière tentative de reconnexion
+    retry: (u64, u64),
+    /// Réponse abandonnée sur une erreur de l'API (date, message).
+    api_failure: Option<(i64, String)>,
 }
 
 #[derive(Default)]
@@ -136,6 +142,15 @@ impl Watcher {
             detail = format!("Étape {}/{total} · {}", current + 1, t.steps[current].0);
             percent = json!((done * 100) as f64 / total as f64);
         }
+        // connexion perdue : l'interface arrête le timer à `offlineSince`
+        let offline = t.offline_since(start);
+        if offline.is_some() {
+            detail = match t.retry {
+                (n, max) if n > 0 && max > 0 => format!("Connexion perdue · essai {n}/{max}"),
+                _ => "Connexion perdue · nouvelle tentative…".into(),
+            };
+        }
+        let paused = t.paused_ms(start, offline.unwrap_or(i64::MAX));
         let tail: Vec<&String> = t.activity.iter().filter(|a| a.0 >= start).map(|a| &a.1).collect();
         let project = Path::new(&s.cwd).file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
         let name = if s.title.is_empty() { "Discussion Claude".to_string() } else { s.title.clone() };
@@ -148,6 +163,13 @@ impl Watcher {
             "status": "running", "percent": percent, "detail": detail, "tail": tail,
             "started": iso(start), "updated": old.get("updated").cloned().unwrap_or_default(),
         });
+        if let Some(o) = offline {
+            new["offlineSince"] = json!(iso(o));
+        }
+        if paused > 0 {
+            new["pausedMs"] = json!(paused);
+            new["pauses"] = json!(t.pauses(start, None));
+        }
         if let Some(d) = old.get("dismissed") {
             new["dismissed"] = d.clone();
         }
@@ -178,13 +200,27 @@ impl Watcher {
             let cli = v["cliSessionId"].as_str().unwrap_or_default().to_string();
             let t = self.transcripts.entry(cli.clone()).or_default();
             t.update(&cli);
+            let failure = t.api_failure.as_ref().filter(|f| f.0 >= start).map(|f| f.1.clone());
             let status = if !app_open {
                 "interrupted"
             } else if t.interrupted_at >= start {
                 "stopped"
+            } else if failure.is_some() || t.offline_since(start).is_some() {
+                "interrupted"
             } else {
                 "done"
             };
+            let paused = t.paused_ms(start, end);
+            if paused > 0 {
+                v["pausedMs"] = json!(paused);
+                v["pauses"] = json!(t.pauses(start, Some(end)));
+            }
+            if let Some(o) = v.as_object_mut() {
+                o.remove("offlineSince");
+            }
+            if let Some(f) = failure.filter(|_| status == "interrupted") {
+                v["detail"] = json!(f);
+            }
             v["status"] = json!(status);
             if status == "done" {
                 v["percent"] = json!(100);
@@ -215,6 +251,28 @@ fn find_transcript(cli_id: &str) -> Option<PathBuf> {
 }
 
 impl Transcript {
+    /// Début de la coupure en cours pendant la réponse commencée à `start`.
+    fn offline_since(&self, start: i64) -> Option<i64> {
+        self.outages.last().filter(|o| o.1.is_none() && o.0 >= start).map(|o| o.0)
+    }
+
+    /// Temps hors connexion entre `start` et `until`.
+    fn paused_ms(&self, start: i64, until: i64) -> i64 {
+        self.outages.iter().filter(|o| o.0 >= start).map(|o| (o.1.unwrap_or(until).min(until) - o.0).max(0)).sum()
+    }
+
+    /// Coupures terminées depuis `start`, en [début, fin] ms ; celle en cours est close à `until`.
+    fn pauses(&self, start: i64, until: Option<i64>) -> Vec<[i64; 2]> {
+        self.outages.iter().filter(|o| o.0 >= start).filter_map(|o| Some([o.0, o.1.or(until)?.max(o.0)])).collect()
+    }
+
+    fn end_outage(&mut self, at: i64) {
+        if let Some(o) = self.outages.last_mut().filter(|o| o.1.is_none()) {
+            o.1 = Some(at);
+        }
+        self.retry = (0, 0);
+    }
+
     /// Lit seulement les lignes ajoutées depuis le passage précédent.
     fn update(&mut self, cli_id: &str) {
         if self.path.is_none() {
@@ -250,12 +308,31 @@ impl Transcript {
         let at = v["timestamp"].as_str().and_then(|x| DateTime::parse_from_rfc3339(x).ok()).map(|d| d.timestamp_millis()).unwrap_or(0);
         let content = &v["message"]["content"];
         let text = content.as_str().or_else(|| content[0]["text"].as_str()).unwrap_or_default();
+        // nouvel essai après un échec réseau (les surcharges du serveur n'ont pas de `connection`)
+        if v["type"] == "system" && v["subtype"] == "api_error" && v["error"]["connection"].is_object() {
+            if self.outages.last().map(|o| o.1.is_some()).unwrap_or(true) {
+                self.outages.push((at, None));
+            }
+            self.retry = (v["retryAttempt"].as_u64().unwrap_or(0), v["maxRetries"].as_u64().unwrap_or(0));
+            return;
+        }
         if v["type"] == "user" && text.starts_with("[Request interrupted") {
             self.interrupted_at = at;
+        }
+        // une nouvelle demande : la coupure de la réponse précédente est close
+        if v["type"] == "user" && content[0]["type"] != "tool_result" {
+            self.end_outage(at);
         }
         if v["type"] != "assistant" {
             return;
         }
+        if v["isApiErrorMessage"].as_bool() == Some(true) {
+            self.api_failure = Some((at, text.chars().take(160).collect()));
+            return;
+        }
+        // Claude répond : la connexion est revenue
+        self.end_outage(at);
+        self.api_failure = None;
         for c in content.as_array().into_iter().flatten().filter(|c| c["type"] == "tool_use") {
             let name = c["name"].as_str().unwrap_or_default();
             let input = &c["input"];
@@ -318,5 +395,46 @@ impl Transcript {
             }
         }
         self.plan_at = at;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn line(secs: u32, mut v: Value) -> Value {
+        v["timestamp"] = json!(format!("2026-01-01T10:00:{secs:02}Z"));
+        v
+    }
+
+    #[test]
+    fn coupure_puis_reprise() {
+        let start = DateTime::parse_from_rfc3339("2026-01-01T10:00:00Z").unwrap().timestamp_millis();
+        let err = json!({"type": "system", "subtype": "api_error", "retryAttempt": 2, "maxRetries": 10,
+            "error": {"connection": {"code": "ENOTFOUND"}}});
+        let ok = json!({"type": "assistant", "message": {"content": [{"type": "text", "text": "ok"}]}});
+        let mut t = Transcript::default();
+        t.apply(&line(5, err.clone()));
+        t.apply(&line(9, err.clone()));
+        assert_eq!(t.offline_since(start), Some(start + 5_000));
+        assert_eq!(t.retry, (2, 10));
+        t.apply(&line(20, ok));
+        assert_eq!(t.offline_since(start), None);
+        assert_eq!(t.paused_ms(start, start + 60_000), 15_000);
+        assert_eq!(t.pauses(start, None), vec![[start + 5_000, start + 20_000]]);
+        // nouvelle coupure, jamais rétablie
+        t.apply(&line(30, err));
+        t.apply(&line(40, json!({"type": "assistant", "isApiErrorMessage": true,
+            "message": {"content": [{"type": "text", "text": "API Error: ENOTFOUND"}]}})));
+        assert_eq!(t.offline_since(start), Some(start + 30_000));
+        assert_eq!(t.paused_ms(start, start + 40_000), 25_000);
+        assert!(t.api_failure.is_some());
+    }
+
+    #[test]
+    fn surcharge_du_serveur_ignoree() {
+        let mut t = Transcript::default();
+        t.apply(&line(5, json!({"type": "system", "subtype": "api_error", "error": {"status": 529, "connection": null}})));
+        assert_eq!(t.offline_since(0), None);
     }
 }
