@@ -4,6 +4,7 @@
 
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod claude;
 mod icon;
 
 use base64::Engine;
@@ -106,11 +107,12 @@ struct Settings {
     show_toolbar: bool, // barre de recherche / tri sous les onglets
     view_mode: String,  // normal | compact | simple
     language: String,   // system | fr | en
+    min_duration_secs: u32, // tâches plus courtes masquées ; 0 = tout afficher
 }
 
 impl Default for Settings {
     fn default() -> Self {
-        Settings { launch_at_startup: true, theme: "system".into(), notifications: "all".into(), retention_days: 30, shortcut: "Ctrl+Alt+P".into(), welcomed: false, show_toolbar: true, view_mode: "normal".into(), language: "system".into() }
+        Settings { launch_at_startup: true, theme: "system".into(), notifications: "all".into(), retention_days: 30, shortcut: "Ctrl+Alt+P".into(), welcomed: false, show_toolbar: true, view_mode: "normal".into(), language: "system".into(), min_duration_secs: 0 }
     }
 }
 
@@ -139,6 +141,7 @@ struct AppState {
     settings: Mutex<Settings>,
     inner: Mutex<Inner>,
     autostart_item: Mutex<Option<CheckMenuItem<Wry>>>,
+    claude: Mutex<claude::Watcher>,
 }
 
 impl AppState {
@@ -312,8 +315,27 @@ fn save_settings(st: &AppState, s: &Settings) -> Result<(), String> {
 
 // ---------------------------------------------------------------- lecture des tâches
 
+/// La tâche dure-t-elle assez pour être affichée ? Les échecs et interruptions le sont toujours.
+fn long_enough(v: &TaskView, min_secs: u32) -> bool {
+    if min_secs == 0 || v.t.status == "failed" || v.t.status == "interrupted" {
+        return true;
+    }
+    let Some(start) = v.started_ms else { return true };
+    let end = if v.t.status == "running" { Some(now_ms()) } else { v.ended_ms.or(v.updated_ms) };
+    end.map(|e| e - start >= min_secs as i64 * 1000).unwrap_or(true)
+}
+
+/// Tâches de l'instantané que l'utilisateur voit, d'après la durée minimale choisie.
+fn shown_tasks(st: &AppState) -> Vec<TaskView> {
+    let min = st.settings.lock().unwrap().min_duration_secs;
+    let mut views = st.inner.lock().unwrap().snapshot.clone();
+    views.retain(|v| long_enough(v, min));
+    views
+}
+
 fn scan(st: &AppState) -> Vec<TaskView> {
     let dir = st.state_dir();
+    st.claude.lock().unwrap().sync(&dir);
     let mut inner = st.inner.lock().unwrap();
     let mut seen = HashSet::new();
     if let Ok(rd) = fs::read_dir(&dir) {
@@ -342,7 +364,8 @@ fn scan(st: &AppState) -> Vec<TaskView> {
         .map(|en| {
             let mut t = en.task.clone();
             let started_ms = parse_ms(&t.started);
-            if t.status == "running" {
+            // les réponses Claude n'ont pas de processus propre : leur état vient de claude.rs
+            if t.status == "running" && !t.id.starts_with(claude::PREFIX) {
                 if stopping.contains(&t.id) {
                     t.status = "stopped".into();
                 } else if !t.pid.map(|p| proc_alive(p, started_ms)).unwrap_or(false) {
@@ -377,7 +400,7 @@ fn refresh(app: &AppHandle) -> Vec<TaskView> {
         inner.initialized = true;
         inner.snapshot = views.clone();
     }
-    for v in &finished {
+    for v in finished.iter().filter(|v| long_enough(v, settings.min_duration_secs)) {
         notify(app, &settings, v);
     }
     update_tray(app, &views);
@@ -420,6 +443,8 @@ fn toast(app: &AppHandle, title: &str, body: &str) -> Result<(), String> {
 fn update_tray(app: &AppHandle, views: &[TaskView]) {
     let st = app.state::<AppState>();
     let now = now_ms();
+    let min = st.settings.lock().unwrap().min_duration_secs;
+    let views: Vec<&TaskView> = views.iter().filter(|v| long_enough(v, min)).collect();
     let mut inner = st.inner.lock().unwrap();
     let running = views.iter().filter(|v| v.t.status == "running").count();
     let problem = views.iter().any(|v| {
@@ -595,7 +620,7 @@ fn app_info(app: AppHandle) -> AppInfo {
 
 #[tauri::command]
 fn list_tasks(app: AppHandle) -> Vec<TaskView> {
-    app.state::<AppState>().inner.lock().unwrap().snapshot.clone()
+    shown_tasks(&app.state::<AppState>())
 }
 
 #[derive(Serialize)]
@@ -761,7 +786,7 @@ async fn rerun_task(app: AppHandle, id: String) -> Result<(), String> {
 #[tauri::command]
 async fn dismiss_finished(app: AppHandle) -> Result<usize, String> {
     let st = app.state::<AppState>();
-    let snapshot = st.inner.lock().unwrap().snapshot.clone();
+    let snapshot = shown_tasks(&st);
     let dir = st.state_dir();
     let mut n = 0;
     for v in snapshot.iter().filter(|v| v.t.status != "running" && !v.t.dismissed.unwrap_or(false)) {
@@ -783,7 +808,7 @@ async fn dismiss_finished(app: AppHandle) -> Result<usize, String> {
 #[tauri::command]
 async fn clear_history(app: AppHandle) -> Result<usize, String> {
     let st = app.state::<AppState>();
-    let snapshot = st.inner.lock().unwrap().snapshot.clone();
+    let snapshot = shown_tasks(&st);
     let mut n = 0;
     for v in snapshot.iter().filter(|v| v.t.status != "running") {
         delete_task_files(&st, &v.t);
@@ -856,6 +881,23 @@ fn open_url(url: String) -> Result<(), String> {
     Command::new("explorer.exe").arg(&url).spawn().map(|_| ()).map_err(|e| e.to_string())
 }
 
+/// Ouvre la discussion correspondante dans l'application Claude.
+#[tauri::command]
+fn open_discussion(app: AppHandle, id: String) -> Result<(), String> {
+    if !valid_id(&id) {
+        return Err("Identifiant invalide".into());
+    }
+    let st = app.state::<AppState>();
+    let t = read_task(&st.state_dir().join(format!("{id}.json"))).ok_or("Tâche introuvable")?;
+    let session = t.extra.get("sessionId").and_then(Value::as_str).filter(|s| s.starts_with("local_") && valid_id(s)).ok_or("Discussion inconnue")?;
+    Command::new("rundll32.exe")
+        .args(["url.dll,FileProtocolHandler", &format!("claude://code/continue?session={session}")])
+        .spawn()
+        .map_err(|e| e.to_string())?;
+    hide_flyout(&app, false);
+    Ok(())
+}
+
 #[tauri::command]
 fn hide_window(app: AppHandle) {
     hide_flyout(&app, false);
@@ -889,10 +931,11 @@ fn main() {
             settings: Mutex::new(settings),
             inner: Mutex::new(Inner { last_seen_ms: now_ms(), ..Default::default() }),
             autostart_item: Mutex::new(None),
+            claude: Mutex::new(Default::default()),
         })
         .invoke_handler(tauri::generate_handler![
             app_info, list_tasks, get_log, search_logs, test_notification, stop_task, rerun_task, dismiss_finished, clear_history,
-            get_settings, set_settings, open_folder, open_url, hide_window
+            get_settings, set_settings, open_folder, open_url, hide_window, open_discussion
         ])
         .setup(|app| {
             let handle = app.handle().clone();
@@ -967,7 +1010,8 @@ fn main() {
                 let snap = {
                     let st = hb.state::<AppState>();
                     let mut inner = st.inner.lock().unwrap();
-                    let any = inner.snapshot.iter().any(|v| v.t.status == "running");
+                    let min = st.settings.lock().unwrap().min_duration_secs;
+                    let any = inner.snapshot.iter().any(|v| v.t.status == "running" && long_enough(v, min));
                     let next = any && !inner.blink_off;
                     if next == inner.blink_off {
                         continue;

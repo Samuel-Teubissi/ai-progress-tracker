@@ -29,6 +29,7 @@ const P = {
   folder: '<path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/>',
   arrowdown: '<path d="M12 5v14"/><path d="m19 12-7 7-7-7"/>',
   info: '<circle cx="12" cy="12" r="10"/><path d="M12 16v-4M12 8h.01"/>',
+  chat: '<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>',
   term: '<path d="m4 17 6-6-6-6"/><path d="M12 19h8"/>',
   clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5"/>',
   check: '<path d="M20 6 9 17l-5-5"/>',
@@ -53,6 +54,7 @@ const ST = {
   stopped: { cls: 'st-stop', badge: 'stop', label: 'Arrêtée' },
 };
 const stOf = t => ST[t.status] || ST.done;
+const isClaude = t => t.source === 'claude';
 const isProblem = t => t.status === 'failed' || t.status === 'interrupted';
 
 /* ---------- état ---------- */
@@ -97,6 +99,7 @@ const elapsedOf = t => t.status === 'running' ? (Date.now() - (t.startedMs || Da
   : (t.endedMs || t.updatedMs) && t.startedMs ? ((t.endedMs || t.updatedMs) - t.startedMs) / 1000 : (t.elapsed || 0);
 const endOf = t => t.endedMs || t.updatedMs || t.startedMs || 0;
 const plural = (n, one, many) => `${n}\u00a0${n > 1 ? many : one}`;
+const MIN_OPTS = [[0, 'Aucune'], [10, '10 secondes'], [30, '30 secondes'], [60, '1 minute'], [120, '2 minutes'], [300, '5 minutes'], [600, '10 minutes']];
 const retLabel = d => ({ 7: '7 jours', 30: '30 jours', 90: '90 jours', 365: '1 an', 0: 'Sans limite' }[d] ?? `${d} jours`);
 
 function rightLabel(t) {
@@ -110,7 +113,7 @@ function rightLabel(t) {
 }
 function outLine(t) {
   if (t.status === 'stopped') return `Arrêtée à ${hm(endOf(t))} — ${t.detail || t.command}`;
-  return t.detail || (t.status === 'running' ? 'Démarrage…' : t.command);
+  return t.detail || (t.status === 'running' ? 'Démarrage…' : t.command || '');
 }
 /* ---------- estimation d'après les exécutions précédentes de la même commande ---------- */
 const normCmd = c => (c || '').replace(/\s+/g, ' ').trim();
@@ -128,6 +131,7 @@ function estimateOf(t) {
 const estNote = (t, e) => `<div class="pt-est">${svg(12, 1.75, P.info)}<span>Estimation approximative, d’après ${plural(e.n, 'exécution précédente', 'exécutions précédentes')} de cette commande (durée habituelle ≈ ${dur(e.med)}). <b data-est-left="${esc(t.id)}"></b></span></div>`;
 function runText(t) {
   const e = elapsedOf(t);
+  if (isClaude(t)) return clock(e);
   return `${clock(e)} écoulé`;
 }
 
@@ -174,7 +178,10 @@ function taskArticle(t, histMode, mode = 'normal') {
   const timeEl = running ? `<em data-run="${id}"></em>` : `<em>${esc(dur(elapsedOf(t)))}</em>`;
   const bar = `<div class="pt-l3">${stEl}${dot}${barEl ? barEl + dot : ''}${timeEl}</div>`;
   const tail = tailOpen ? `<div class="pt-tail">${(t.tail || []).map(l => `<div title="${esc(l)}">${esc(l)}</div>`).join('') || '<div>Aucune sortie pour le moment.</div>'}</div>` : '';
-  const acts = running
+  const nameAct = isClaude(t) ? 'discussion' : 'details';
+  const acts = isClaude(t)
+    ? `<button type="button" class="pt-ib xs" data-act="discussion" data-id="${id}" aria-label="Ouvrir la discussion" title="Ouvrir la discussion">${svg(14, 1.75, P.chat)}</button>`
+    : running
     ? `<button type="button" class="pt-ib xs" data-act="stop" data-id="${id}" aria-label="Arrêter" title="Arrêter">${svg(14, 1.75, P.stopsq)}</button>`
     : `<button type="button" class="pt-ib xs" data-act="rerun" data-id="${id}" aria-label="Relancer" title="Relancer">${svg(14, 1.75, P.rerun)}</button>`;
   if (mode !== 'normal') {
@@ -183,9 +190,9 @@ function taskArticle(t, histMode, mode = 'normal') {
     const cmore = `<button type="button" class="pt-more" data-act="more" data-id="${id}" aria-label="${tailOpen ? 'Voir moins' : 'Voir plus'}" title="${tailOpen ? 'Voir moins' : 'Voir plus'}" aria-expanded="${tailOpen}">${svg(14, 1.75, P.down)}</button>`;
     const detailsBtn = `<button type="button" class="pt-ib xs" data-act="details" data-id="${id}" aria-label="Détails" title="Détails">${svg(14, 1.75, P.details)}</button>`;
     const x = tailOpen ? `<div class="pt-cx">${flatProj}${out}${bar}${estHtml}${tail}<div class="pt-cxa">${acts}${detailsBtn}</div></div>` : '';
-    return `<article class="pt-task pt-cp ${s.cls}"><span class="pt-ti">${statusIcon(t.status)}</span><a class="pt-name" data-act="details" data-id="${id}" tabindex="0" title="${esc(t.name)}">${esc(t.name)}</a>${badge}${cmore}${x}</article>`;
+    return `<article class="pt-task pt-cp ${s.cls}"><span class="pt-ti">${statusIcon(t.status)}</span><a class="pt-name" data-act="${nameAct}" data-id="${id}" tabindex="0" title="${esc(t.name)}">${esc(t.name)}</a>${badge}${cmore}${x}</article>`;
   }
-  return `<article class="pt-task ${s.cls}"><span class="pt-ti">${statusIcon(t.status)}</span><div><div class="pt-l1"><a class="pt-name" data-act="details" data-id="${id}" tabindex="0" title="${esc(t.name)}">${esc(t.name)}</a></div>${proj}${out}${bar}${estHtml}${tail}</div><div class="pt-acts">${acts}<button type="button" class="pt-ib xs" data-act="details" data-id="${id}" aria-label="Détails" title="Détails">${svg(14, 1.75, P.details)}</button>${more}</div></article>`;
+  return `<article class="pt-task ${s.cls}"><span class="pt-ti">${statusIcon(t.status)}</span><div><div class="pt-l1"><a class="pt-name" data-act="${nameAct}" data-id="${id}" tabindex="0" title="${esc(t.name)}">${esc(t.name)}</a></div>${proj}${out}${bar}${estHtml}${tail}</div><div class="pt-acts">${acts}<button type="button" class="pt-ib xs" data-act="details" data-id="${id}" aria-label="Détails" title="Détails">${svg(14, 1.75, P.details)}</button>${more}</div></article>`;
 }
 
 function renderList() {
@@ -214,7 +221,7 @@ function renderList() {
   const shown = live.filter(matchQ).filter(t => filter === 'all' || (filter === 'running' && t.status === 'running') || (filter === 'done' && t.status === 'done') || (filter === 'problem' && isProblem(t)));
   let html;
   if (!live.length) {
-    html = `<div class="pt-empty" style="height:100%"><div class="pt-eg">${svg(20, 1.75, P.term)}</div><h2 class="t1">Aucune tâche en cours</h2><p class="t2">Les commandes PowerShell longues lancées depuis Claude Code ou votre terminal apparaîtront ici.</p><div class="acts"><button type="button" class="pt-btn sec" data-act="go" data-view="history">${svg(14, 1.75, P.history)}Voir l’historique</button></div></div>`;
+    html = `<div class="pt-empty" style="height:100%"><div class="pt-eg">${svg(20, 1.75, P.term)}</div><h2 class="t1">Aucune tâche en cours</h2><p class="t2">Les réponses en cours dans Claude et les commandes PowerShell longues apparaîtront ici.</p><div class="acts"><button type="button" class="pt-btn sec" data-act="go" data-view="history">${svg(14, 1.75, P.history)}Voir l’historique</button></div></div>`;
   } else if (!shown.length) {
     const msg = q ? 'Aucune tâche ne correspond à la recherche.' : { running: 'Aucune tâche en cours.', done: 'Aucune tâche terminée.', problem: 'Aucun problème : tout s’est bien passé.' }[filter];
     html = `<div class="pt-empty" style="height:100%"><div class="pt-eg">${svg(20, 1.75, filter === 'problem' ? P.ok : P.term)}</div><p class="t2">${msg}</p></div>`;
@@ -298,7 +305,7 @@ function renderDetail(force) {
   const bodyTop = `
     <div><div class="pt-l1" style="gap:10px"><h2>${esc(t.name)}</h2></div><div style="margin-top:6px" id="dBadge2">${badgeLong(t)}</div>${(() => { const e = estimateOf(t); return e ? estNote(t, e) : ''; })()}</div>
     <div><div class="kv" style="margin-bottom:10px">
-      <div style="grid-column:1/3"><div class="k">Commande</div><div class="pt-cmd${cmdOpen ? ' open' : ''}" id="dCmd"><code>${esc(t.command)}</code><div class="cmd-btns"><button type="button" class="pt-ib xs cp" data-act="copy-cmd" aria-label="Copier la commande" title="Copier la commande">${svg(14, 1.75, P.copy)}</button></div><button type="button" class="pt-ib xs exp" data-act="expand-cmd" hidden aria-label="${cmdOpen ? 'Réduire' : 'Agrandir'} la commande" title="${cmdOpen ? 'Réduire' : 'Agrandir'} la commande" aria-expanded="${cmdOpen}">${svg(14, 1.75, P.down)}</button></div></div>
+      <div style="grid-column:1/3"${isClaude(t) ? ' hidden' : ''}><div class="k">Commande</div><div class="pt-cmd${cmdOpen ? ' open' : ''}" id="dCmd"><code>${esc(t.command)}</code><div class="cmd-btns"><button type="button" class="pt-ib xs cp" data-act="copy-cmd" aria-label="Copier la commande" title="Copier la commande">${svg(14, 1.75, P.copy)}</button></div><button type="button" class="pt-ib xs exp" data-act="expand-cmd" hidden aria-label="${cmdOpen ? 'Réduire' : 'Agrandir'} la commande" title="${cmdOpen ? 'Réduire' : 'Agrandir'} la commande" aria-expanded="${cmdOpen}">${svg(14, 1.75, P.down)}</button></div></div>
       <div style="grid-column:1/3"><div class="k">Dossier de travail</div><div class="v mono"${cwd ? ` data-act="open-cwd" title="Ouvrir dans l’Explorateur" style="cursor:pointer"` : ''}>${svg(14, 1.75, P.folder)}<span>${esc(cwd || 'Non enregistré')}</span></div></div>
     </div><div class="kv">
       <div><div class="k">Début</div><div class="v">${t.startedMs ? dateLong(t.startedMs) : '—'}</div></div>
@@ -322,8 +329,8 @@ function renderDetail(force) {
     out.insertAdjacentHTML('beforebegin', bodyTop);
   }
   fitCmd();
-  $('#dStop').disabled = t.status !== 'running';
-  $('#dRerun').disabled = t.status === 'running';
+  $('#dStop').disabled = t.status !== 'running' || isClaude(t);
+  $('#dRerun').disabled = t.status === 'running' || isClaude(t);
   $('#dFollow').setAttribute('aria-pressed', String(follow));
 }
 function updateDetailTimes() {
@@ -431,6 +438,7 @@ function renderSettings() {
   document.querySelectorAll('#sView button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.val === viewMode())));
   $('#sToolbar').setAttribute('aria-checked', String(toolbarOn()));
   renderKey();
+  $('#sMin').innerHTML = `${(MIN_OPTS.find(o => o[0] === (settings.minDurationSecs || 0)) || [0, `${settings.minDurationSecs} s`])[1]}${svg(14, 1.75, P.down)}`;
   $('#sRet').innerHTML = `${retLabel(settings.retentionDays)}${svg(14, 1.75, P.down)}`;
   const n = tasks.filter(t => t.status !== 'running').length;
   $('#sClearTxt').textContent = n ? `Supprime définitivement ${plural(n, 'tâche terminée', 'tâches terminées')}.` : 'L’historique est vide.';
@@ -498,6 +506,7 @@ function openPop(kind, anchor) {
     opts = [['', 'Tous les projets'], ...ps.map(p => [p, p])]; cur = hist.project;
   } else if (kind === 'status') { opts = STATUS_OPTS; cur = hist.status; }
   else if (kind === 'sort') { opts = SORT_OPTS; cur = listSort; }
+  else if (kind === 'minDuration') { opts = MIN_OPTS; cur = settings.minDurationSecs || 0; }
   else { opts = [[7, '7 jours'], [30, '30 jours'], [90, '90 jours'], [365, '1 an'], [0, 'Sans limite']]; cur = settings.retentionDays; }
   pop.innerHTML = opts.map(([v, l]) => `<div class="pt-opt${v === cur ? ' sel' : ''}" role="option" tabindex="0" aria-selected="${v === cur}" data-act="opt" data-val="${esc(v)}"><span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(l)}</span>${v === cur ? svg(14, 2, P.check) : ''}</div>`).join('');
   pop.style.maxHeight = '260px'; pop.style.overflowY = 'auto';
@@ -518,6 +527,7 @@ function pickOpt(val) {
   if (kind === 'project') { hist.project = val; renderHistory(); }
   else if (kind === 'status') { hist.status = val; renderHistory(); }
   else if (kind === 'sort') { listSort = val; localStorage.setItem('pt.sort', val); renderList(); renderHistory(); }
+  else if (kind === 'minDuration') saveSettings({ minDurationSecs: Number(val) });
   else if (kind === 'retention') saveSettings({ retentionDays: Number(val) });
 }
 
@@ -587,6 +597,7 @@ document.addEventListener('click', async e => {
     case 'badge-tab': filter = el.dataset.f; backStack = []; go('list'); break;
     case 'sec': { const p = el.dataset.p; collapsed.has(p) ? collapsed.delete(p) : collapsed.add(p); localStorage.setItem('pt.collapsed', JSON.stringify([...collapsed])); renderList(); break; }
     case 'more': openTails.has(id) ? openTails.delete(id) : openTails.add(id); renderList(); break;
+    case 'discussion': invoke('open_discussion', { id }).catch(err => toast(String(err))); break;
     case 'details': navigate('detail', { id }); break;
     case 'stop': askStop(id || detailId); break;
     case 'rerun': rerun(id || detailId); break;
@@ -700,7 +711,7 @@ init();
 function demoInvoke(cmd, args) {
   const now = Date.now(), m = 60e3;
   window.__demo ||= {
-    settings: { launchAtStartup: true, theme: 'system', notifications: 'all', retentionDays: 30, shortcut: 'Ctrl+Alt+P', welcomed: true, showToolbar: true, viewMode: 'normal', language: 'system' },
+    settings: { launchAtStartup: true, theme: 'system', notifications: 'all', retentionDays: 30, shortcut: 'Ctrl+Alt+P', welcomed: true, showToolbar: true, viewMode: 'normal', language: 'system', minDurationSecs: 0 },
     tasks: [
       { id: 'a', name: 'Installation des dépendances npm du site vitrine', project: 'Site vitrine', status: 'running', percent: 62, eta: 29, startedMs: now - 48e3, updatedMs: now, command: 'npm install', cwd: 'C:\\Dev\\site', detail: 'npm http fetch GET 200 registry.npmjs.org/postcss 112ms', tail: ['npm http fetch GET 200 registry.npmjs.org/postcss 112ms'] },
       { id: 'h', name: 'Build Flutter Android en mode release', project: 'Application mobile Flutter', status: 'done', dismissed: true, exitCode: 0, startedMs: now - 3 * 36e5, endedMs: now - 3 * 36e5 + 200e3, command: 'flutter build apk --release', cwd: 'C:\\Dev\\app', tail: [] },
