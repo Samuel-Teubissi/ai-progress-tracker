@@ -1,4 +1,4 @@
-const DEMO_VERSION = '1.9.0'; // synchronisée par bump-version.ps1
+const DEMO_VERSION = '1.9.1'; // synchronisée par bump-version.ps1
 'use strict';
 /* AI Progress Tracker — interface du flyout. Les données viennent du cœur Rust (Tauri) ;
    hors Tauri (aperçu navigateur), un jeu de démonstration est utilisé. */

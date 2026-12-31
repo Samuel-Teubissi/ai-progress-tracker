@@ -52,8 +52,8 @@
     'Échecs seulement': 'Failures only', 'Aucune': 'None', 'Aucun': 'None',
     'Durée de conservation': 'Retention period', 'Les tâches plus anciennes sont supprimées.': 'Older tasks are deleted.',
     'Vider l’historique': 'Clear history', 'Vider': 'Clear', 'L’historique est vide.': 'History is empty.', 'Appuyez sur les touches…': 'Press the keys…',
-    'Bienvenue': 'Welcome', 'Suivez vos commandes longues': 'Track your long-running commands',
-    'Builds, installations, conversions : chaque tâche lancée depuis Claude Code ou PowerShell s’affiche ici avec sa progression.': 'Builds, installs, conversions: every task started from Claude Code or PowerShell shows up here with its progress.',
+    'Bienvenue': 'Welcome', 'Suivez ce que fait Claude': 'Follow what Claude is doing',
+    'Les réponses en cours et les commandes longues s’affichent ici avec leur progression. Vous êtes prévenu quand Claude a fini ou attend votre réponse, et un clic ouvre la discussion.': 'Running replies and long commands show up here with their progress. You are notified when Claude is done or waiting for your answer, and one click opens the chat.',
     'Recommandé pour ne rien manquer.': 'Recommended so you miss nothing.', 'Compris': 'Got it',
     // dialogue et messages
     'Annuler': 'Cancel', 'Arrêter cette tâche ?': 'Stop this task?', 'Arrêter la tâche': 'Stop task', 'Vider l’historique ?': 'Clear history?',

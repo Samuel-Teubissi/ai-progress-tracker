@@ -1,5 +1,8 @@
 # Progress Tracker — journal des versions
 
+## 1.9.1 — 2026-12-31 (publiée)
+Écran de bienvenue : présente le suivi des réponses Claude, les notifications et l ouverture de la discussion.
+
 ## 1.9.0 — 2026-12-30 (publiée)
 Question de Claude en attente : carte et barre jaunes, notification dédiée (aussi pour la validation d un plan). Un clic sur la notification d une discussion l ouvre dans Claude.
 
